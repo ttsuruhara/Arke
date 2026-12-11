@@ -3,8 +3,9 @@
 //!
 //! Only headers are read, a few small reads per file whatever its size: a JPEG's segments up to
 //! its frame header (its EXIF block among them), a PNG's header and chunks before the image data,
-//! a WebP's chunks, a GIF's or BMP's fixed header, the start of a TIFF or a camera's raw file.
-//! The orientation EXIF gives is applied, so the size is the one the picture is shown at.
+//! a WebP's chunks, a GIF's or BMP's fixed header, the start of a TIFF or a camera's raw file,
+//! an AVIF's `meta` box. The orientation EXIF (or an AVIF's `irot`) gives is applied, so the size
+//! is the one the picture is shown at.
 //! Formats it doesn't know, and damaged headers, give `None`; nothing panics.
 
 use std::io::{Read, Seek, SeekFrom};
@@ -21,6 +22,10 @@ const MAX_CHUNKS: usize = 64;
 const TIFF_HEAD: u64 = 256 * 1024;
 /// How much of a Canon CR3's start is searched for its TIFF blocks.
 const CR3_HEAD: u64 = 512 * 1024;
+/// Top-level boxes of an ISO media file walked through before giving up on finding its `meta`.
+const MAX_BOXES: usize = 64;
+/// Largest AVIF `meta` box read: it holds the item properties and at most an Exif or XMP block.
+const AVIF_META_MAX: u64 = 1024 * 1024;
 
 /// A picture's shown size and capture day.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +100,7 @@ pub fn read<R: Read + Seek + ?Sized>(r: &mut R) -> Option<PhotoHeader> {
             ..,
         ] => webp(r, len),
         _ if first.starts_with(b"FUJIFILMCCD-RAW") => raf(r, &first, len),
+        [_, _, _, _, b'f', b't', b'y', b'p', ..] if is_avif(&first) => avif(r, len),
         [_, _, _, _, b'f', b't', b'y', b'p', ..] => cr3(r, len),
         _ => {
             let head = read_at(r, 0, TIFF_HEAD, len)?;
@@ -356,6 +362,116 @@ fn cr3<R: Read + Seek + ?Sized>(r: &mut R, len: u64) -> Option<PhotoHeader> {
     })
 }
 
+/// Whether the `ftyp` box at the start of `first` names AVIF (`avif`, or `avis` for a sequence)
+/// as its major brand or one of its compatible ones.
+fn is_avif(first: &[u8]) -> bool {
+    let Some(size) = u32_be(first, 0).and_then(|s| usize::try_from(s).ok()) else {
+        return false;
+    };
+    // The brands: major (at 8), then the compatible ones after the minor version (at 16).
+    let brands = first.get(8..size.min(first.len())).unwrap_or_default();
+    brands
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .enumerate()
+        .any(|(i, brand)| i != 1 && matches!(brand, b"avif" | b"avis"))
+}
+
+/// An AVIF's size, from the `ispe` (image spatial extents) properties in its `meta` box, which
+/// may come before or after the image data. The largest is the picture's: the others belong to
+/// its tiles, a thumbnail or the alpha plane. An `irot` of a quarter or three quarters turns it.
+fn avif<R: Read + Seek + ?Sized>(r: &mut R, len: u64) -> Option<PhotoHeader> {
+    let meta = top_level_box(r, len, *b"meta", AVIF_META_MAX)?;
+    // `meta` is a full box: its version and flags come first.
+    let iprp = child_box(meta.get(4..)?, *b"iprp")?;
+    let ipco = child_box(iprp, *b"ipco")?;
+    let mut size: Option<(u32, u32)> = None;
+    let mut turned = false;
+    for (name, body) in boxes(ipco) {
+        match &name {
+            b"ispe" => {
+                // Version and flags, then the width and the height.
+                let found = (u32_be(body, 4)?, u32_be(body, 8)?);
+                let area = |(w, h): (u32, u32)| u64::from(w) * u64::from(h);
+                if size.is_none_or(|known| area(found) > area(known)) {
+                    size = Some(found);
+                }
+            }
+            b"irot" => turned |= body.first().is_some_and(|angle| angle & 1 == 1),
+            _ => {}
+        }
+    }
+    let (width, height) = size.filter(|&(w, h)| w > 0 && h > 0)?;
+    let (width, height) = if turned {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    Some(PhotoHeader {
+        width,
+        height,
+        taken: None,
+    })
+}
+
+/// The body of the top-level box named `name`, walking the file box by box (a few small reads);
+/// `None` when there is none, the file is damaged or the body is over `max` bytes.
+fn top_level_box<R: Read + Seek + ?Sized>(
+    r: &mut R,
+    len: u64,
+    name: [u8; 4],
+    max: u64,
+) -> Option<Vec<u8>> {
+    let mut at = 0u64;
+    for _ in 0..MAX_BOXES {
+        let head = read_at(r, at, 16, len)?;
+        let (header, size) = box_size(&head, len - at)?;
+        if head.get(4..8)? == name {
+            let body = size - header;
+            if body > max {
+                return None;
+            }
+            return read_at(r, at + header, body, len);
+        }
+        at = at.checked_add(size).filter(|&next| next < len)?;
+    }
+    None
+}
+
+/// A box's header length and whole size from its first bytes (`head`, at least 8), with `rest`
+/// bytes left in the file or the enclosing box: a size of 1 means a 64-bit size follows the
+/// name, and 0 that the box runs to the end. `None` for a size smaller than its header or
+/// running past the end.
+fn box_size(head: &[u8], rest: u64) -> Option<(u64, u64)> {
+    let (header, size) = match u32_be(head, 0)? {
+        0 => (8, rest),
+        1 => (16, u64::from_be_bytes(head.get(8..16)?.try_into().ok()?)),
+        size => (8, u64::from(size)),
+    };
+    (size >= header && size <= rest && head.len() >= usize::try_from(header).ok()?)
+        .then_some((header, size))
+}
+
+/// The boxes one after another in `bytes` (a box's body): name and body each, up to the first
+/// damaged one.
+fn boxes(bytes: &[u8]) -> impl Iterator<Item = ([u8; 4], &[u8])> {
+    let mut rest = bytes;
+    std::iter::from_fn(move || {
+        let (header, size) = box_size(rest, rest.len() as u64)?;
+        let (header, size) = (usize::try_from(header).ok()?, usize::try_from(size).ok()?);
+        let name = rest.get(4..8)?.try_into().ok()?;
+        let body = rest.get(header..size)?;
+        rest = rest.get(size..)?;
+        Some((name, body))
+    })
+}
+
+/// The body of the box named `name` among the boxes in `bytes` (a box's body).
+fn child_box(bytes: &[u8], name: [u8; 4]) -> Option<&[u8]> {
+    boxes(bytes).find_map(|(found, body)| (found == name).then_some(body))
+}
+
 /// The body of the first box named `name` in `bytes` (its 4-byte big-endian size comes before the
 /// name, and counts the 8 bytes of both).
 pub(crate) fn box_body(bytes: &[u8], name: [u8; 4]) -> Option<&[u8]> {
@@ -439,11 +555,50 @@ pub mod fixtures {
         out.extend_from_slice(&[0xFF, 0xD9]);
         out
     }
+
+    /// An AVIF `width`×`height` as far as its header goes: `ftyp`, then `meta` with a 160×120
+    /// thumbnail's `ispe` before the picture's (and an `irot` of a quarter turn when `turned`),
+    /// and `mdat` with a few stand-in bytes, before `meta` when `meta_last`.
+    pub fn avif_head(width: u32, height: u32, turned: bool, meta_last: bool) -> Vec<u8> {
+        fn boxed(name: &[u8; 4], body: &[u8]) -> Vec<u8> {
+            let size = u32::try_from(body.len() + 8).unwrap_or(0);
+            let mut out = size.to_be_bytes().to_vec();
+            out.extend_from_slice(name);
+            out.extend_from_slice(body);
+            out
+        }
+        fn ispe(width: u32, height: u32) -> Vec<u8> {
+            let mut body = vec![0; 4];
+            body.extend_from_slice(&width.to_be_bytes());
+            body.extend_from_slice(&height.to_be_bytes());
+            boxed(b"ispe", &body)
+        }
+        let mut properties = ispe(160, 120);
+        properties.extend(ispe(width, height));
+        if turned {
+            properties.extend(boxed(b"irot", &[1]));
+        }
+        let iprp = boxed(b"iprp", &boxed(b"ipco", &properties));
+        let mut meta = vec![0; 4];
+        meta.extend(boxed(b"pitm", &[0, 0, 0, 0, 0, 1]));
+        meta.extend(iprp);
+        let meta = boxed(b"meta", &meta);
+        let mdat = boxed(b"mdat", &[0xAB; 64]);
+        let mut out = boxed(b"ftyp", b"avif\0\0\0\0avifmif1miaf");
+        if meta_last {
+            out.extend(mdat);
+            out.extend(meta);
+        } else {
+            out.extend(meta);
+            out.extend(mdat);
+        }
+        out
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::fixtures::{jpeg_head, tiff_block};
+    use super::fixtures::{avif_head, jpeg_head, tiff_block};
     use super::*;
     use std::io::Cursor;
 
@@ -546,5 +701,38 @@ mod tests {
         let good = jpeg_head(100, 100, None);
         let info = jpeg_info(&mut Cursor::new(&good), 0, good.len() as u64).unwrap();
         assert!(info.viewable());
+    }
+
+    /// An AVIF's size is its largest `ispe`, wherever its `meta` box is, turned by its `irot`.
+    #[test]
+    fn avif_size_from_its_meta_box() {
+        let size = |bytes: Vec<u8>| header(bytes).map(|h| (h.width, h.height, h.taken));
+        assert_eq!(
+            size(avif_head(4000, 3000, false, false)),
+            Some((4000, 3000, None))
+        );
+        assert_eq!(
+            size(avif_head(4000, 3000, false, true)),
+            Some((4000, 3000, None)),
+            "meta after the image data"
+        );
+        assert_eq!(
+            size(avif_head(4000, 3000, true, false)),
+            Some((3000, 4000, None)),
+            "a quarter turn"
+        );
+        // Damaged: no size, or the file cut inside its meta box.
+        assert_eq!(
+            size(avif_head(0, 3000, false, false)).map(|s| s.0),
+            Some(160)
+        );
+        let mut cut = avif_head(4000, 3000, false, false);
+        cut.truncate(60);
+        assert_eq!(size(cut), None);
+        // Another file of the family (a HEIC photo) isn't read as an AVIF.
+        let mut heic = avif_head(4000, 3000, false, false);
+        heic[8..12].copy_from_slice(b"heic");
+        heic[16..28].copy_from_slice(b"mif1heicmiaf");
+        assert_eq!(size(heic), None);
     }
 }

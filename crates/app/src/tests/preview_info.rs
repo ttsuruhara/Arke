@@ -296,6 +296,67 @@ fn a_video_previews_a_frame(cx: &mut TestAppContext) {
     assert_eq!(shown, ["1920 × 1080"], "{rows:?}");
 }
 
+/// An AVIF shows the picture Windows makes of it, with the picture's own size from its header as
+/// its dimensions, not the size of Windows' picture; one without a header to read isn't sent to
+/// Windows.
+#[gpui::test]
+fn an_avif_previews_windows_picture_at_its_own_size(cx: &mut TestAppContext) {
+    let dir = r"C:\avif";
+    let head = arke_core::photo_header::fixtures::avif_head(4000, 3000, false, false);
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        dir,
+        vec![
+            file("big.avif", head.len() as u64),
+            file("damaged.avif", 100),
+        ],
+    );
+    fs.set_content(Path::new(r"C:\avif\big.avif"), head);
+    fs.set_content(Path::new(r"C:\avif\damaged.avif"), vec![7; 100]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    view.update(cx, |v, cx| {
+        v.display.preview_pane = true;
+        cx.notify();
+    });
+    cx.simulate_keystrokes("down");
+    wait_until_app(cx, &view, "big.avif previewed", previewed);
+    let size = view.update(cx, |v, cx| {
+        match v.preview.read(cx).shown().map(|p| &p.body) {
+            Some(PreviewBody::Image { width, height, .. }) => Some((*width, *height)),
+            _ => None,
+        }
+    });
+    assert_eq!(size, Some((4000, 3000)), "the picture's own size");
+    assert_eq!(
+        *shell.video_thumbs.lock(),
+        [PathBuf::from(r"C:\avif\big.avif")]
+    );
+    assert_eq!(*shell.video_thumb_sides.lock(), [1600], "IMAGE_SIDE");
+    let rows = info_rows(cx);
+    let dimensions = t!("preview.dimensions").to_string();
+    let shown: Vec<&str> = rows
+        .iter()
+        .filter(|(key, _)| *key == dimensions)
+        .map(|(_, value)| value.as_str())
+        .collect();
+    assert_eq!(shown, ["4000 × 3000"], "{rows:?}");
+
+    cx.simulate_keystrokes("down");
+    wait_until_app(cx, &view, "damaged.avif previewed", |v, cx| {
+        v.preview.read(cx).shown().is_some_and(|p| {
+            p.path == Path::new(r"C:\avif\damaged.avif")
+                && !matches!(p.body, PreviewBody::Loading(_))
+        })
+    });
+    assert_eq!(
+        shell.video_thumbs.lock().len(),
+        1,
+        "no header, so Windows isn't asked"
+    );
+}
+
 /// Put a video into the loading state (past the grace period) and keep the real load from
 /// replacing it.
 fn video_loading(view: &Entity<Explorer>, cx: &mut VisualTestContext) {

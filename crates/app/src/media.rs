@@ -38,8 +38,9 @@ use arke_core::Entry;
 use arke_core::filetype::{
     FileKind, MAX_THUMBNAIL_SOURCE, can_audio_thumbnail, can_design_thumbnail,
     can_device_thumbnail, can_handler_thumbnail, can_office_thumbnail, can_oversized_thumbnail,
-    can_pdf_thumbnail, can_raw_thumbnail, can_thumbnail, can_video_thumbnail, design_file,
-    maybe_transport_stream, sniffed_kind, wants_system_icon, wants_type_icon,
+    can_pdf_thumbnail, can_raw_thumbnail, can_thumbnail, can_video_thumbnail,
+    can_windows_image_thumbnail, design_file, maybe_transport_stream, sniffed_kind,
+    wants_system_icon, wants_type_icon,
 };
 use arke_core::loader::Loader;
 use arke_core::thumb_cache::{ThumbCache, ThumbKey};
@@ -368,11 +369,13 @@ impl MediaKey {
             || maybe_transport_stream(entry)
             || can_office_thumbnail(entry)
             || can_oversized_thumbnail(entry)
+            || can_windows_image_thumbnail(entry)
             || ((can_thumbnail(entry) || can_pdf_thumbnail(entry)) && asks_windows(&path, entry))
         {
             // Made by Windows in the thumbnail host. A `.ts` file is a video only if its first
             // bytes say so, which the loader reads (D703): TypeScript keeps its icon. An Office
-            // document without a thumbnail from Windows keeps its icon too.
+            // document without a thumbnail from Windows keeps its icon too, and so does an AVIF
+            // picture without Windows' codec for it.
             (MediaKind::Video, thumbnail_px?)
         } else if can_pdf_thumbnail(entry) {
             (MediaKind::Pdf, thumbnail_px?)

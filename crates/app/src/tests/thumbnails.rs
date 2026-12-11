@@ -204,6 +204,66 @@ fn images_arke_cant_decode_ask_windows(cx: &mut TestAppContext) {
     assert_eq!(shell.video_thumbs.lock().len(), 3, "each is asked for once");
 }
 
+/// AVIF pictures get Windows' thumbnail (from its codec, when installed) instead of Arke's own
+/// decoder; one Windows has none for is asked about once and keeps its icon.
+#[gpui::test]
+fn avif_pictures_ask_windows(cx: &mut TestAppContext) {
+    let key = MediaKey::sized(Path::new(r"C:\avif"), &file("a.avif", 100), Some(192))
+        .expect("a key for an AVIF picture");
+    assert_eq!(key.kind, MediaKind::Video);
+
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\avif",
+        vec![
+            file("a.avif", 100),
+            file("B.AVIF", 100),
+            file("broken.avif", 100),
+        ],
+    );
+    for name in ["a.avif", "B.AVIF", "broken.avif"] {
+        fs.set_content(format!(r"C:\avif\{name}"), b"ftypavif".to_vec());
+    }
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\avif");
+    wait_until(cx, &view, "load", loaded(r"C:\avif"));
+    let loads = crate::media::THUMBNAIL_LOADS.load(std::sync::atomic::Ordering::Relaxed);
+
+    cx.simulate_keystrokes("ctrl-shift-2");
+    let expected = vec![
+        (PathBuf::from(r"C:\avif\B.AVIF"), MediaKind::Video),
+        (PathBuf::from(r"C:\avif\a.avif"), MediaKind::Video),
+    ];
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while loaded_media(&view, cx) != expected || shell.video_thumbs.lock().len() < 3 {
+        assert!(
+            Instant::now() < deadline,
+            "Windows' thumbnails not loaded: {:?}",
+            loaded_media(&view, cx)
+        );
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    draw_frames(cx, 20);
+    let mut asked = shell.video_thumbs.lock().clone();
+    asked.sort();
+    assert_eq!(
+        asked,
+        [
+            PathBuf::from(r"C:\avif\B.AVIF"),
+            PathBuf::from(r"C:\avif\a.avif"),
+            PathBuf::from(r"C:\avif\broken.avif"),
+        ],
+        "each is asked for once"
+    );
+    assert_eq!(
+        crate::media::THUMBNAIL_LOADS.load(std::sync::atomic::Ordering::Relaxed),
+        loads,
+        "Arke's own decoder is never used"
+    );
+}
+
 /// A phone's photos and videos show the small pictures the phone has of them (#1009): no file is
 /// read, other files aren't asked about, and one without a picture is asked about once.
 #[gpui::test]

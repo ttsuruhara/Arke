@@ -697,6 +697,7 @@ impl Sidebar {
                 div()
                     .debug_selector(|| "sidebar-places-below".to_owned())
                     .flex_initial()
+                    .flex_shrink(TABS_GIVE_WAY)
                     .min_h(theme::h_row_side() * 2.),
             )
             .relative()

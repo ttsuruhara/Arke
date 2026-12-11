@@ -324,6 +324,22 @@ pub fn can_oversized_thumbnail(entry: &Entry) -> bool {
         && entry.size <= MAX_OVERSIZED_SOURCE
 }
 
+/// Picture formats Arke does not decode itself but Windows may, through an installed codec
+/// (AVIF needs Microsoft's AV1 Video Extension). Without one they keep their icon.
+pub fn is_windows_image_extension(ext: &str) -> bool {
+    ext == "avif"
+}
+
+/// A picture in a format of [`is_windows_image_extension`] gets Windows' thumbnail, made in the
+/// thumbnail host like a video's. Not cloud placeholders: making one reads the file.
+pub fn can_windows_image_thumbnail(entry: &Entry) -> bool {
+    entry.kind == EntryKind::File
+        && !entry.is_cloud_placeholder()
+        && entry.size > 0
+        && entry.size <= MAX_OVERSIZED_SOURCE
+        && is_windows_image_extension(entry.extension())
+}
+
 /// A photo or video on a phone may have a small picture the phone made of it (#1009), which is
 /// asked for instead of reading the file.
 pub fn can_device_thumbnail(entry: &Entry) -> bool {
@@ -617,6 +633,27 @@ mod tests {
             "big.png",
             EntryKind::File,
             MAX_THUMBNAIL_SOURCE + 1,
+            None,
+            0x40_0000
+        )));
+    }
+
+    /// AVIF pictures are pictures Arke leaves to Windows' codec; not empty ones, other formats or
+    /// cloud placeholders.
+    #[test]
+    fn avif_pictures_ask_windows() {
+        for name in ["a.avif", "B.AVIF"] {
+            let entry = file(name, 1000);
+            assert_eq!(file_kind(&entry), FileKind::Image, "{name}");
+            assert!(can_windows_image_thumbnail(&entry), "{name}");
+            assert!(!can_thumbnail(&entry), "{name}: not decoded by Arke");
+        }
+        assert!(!can_windows_image_thumbnail(&file("empty.avif", 0)));
+        assert!(!can_windows_image_thumbnail(&file("photo.jpg", 1000)));
+        assert!(!can_windows_image_thumbnail(&Entry::new(
+            "a.avif",
+            EntryKind::File,
+            1000,
             None,
             0x40_0000
         )));
