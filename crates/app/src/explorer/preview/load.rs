@@ -461,11 +461,13 @@ fn photo_data(photo: arke_core::thumbs::Photo) -> PreviewData {
 
 /// Whether an image preview's size is the file's own, to show as its dimensions: not for the
 /// picture that stands for a video, an audio file or a design file, nor for a drawing (SVG), which
-/// has no pixel size of its own.
+/// has no pixel size of its own, nor for Windows' thumbnail of a picture Arke doesn't decode
+/// (AVIF), which is not the size of the picture.
 pub(super) fn shows_pixel_size(path: &Path, entry: &Entry) -> bool {
     !matches!(known_kind(path, entry), FileKind::Video | FileKind::Audio)
         && entry.extension() != "svg"
         && arke_core::filetype::design_file(entry.extension()).is_none()
+        && !arke_core::filetype::is_windows_image_extension(entry.extension())
 }
 
 /// Media details already read, per file as listed (path, modified, size): moving back to a video
@@ -509,6 +511,16 @@ pub(super) fn media_details_of(
     known.insert(key, read);
     drop(known);
     read
+}
+
+/// The picture Windows makes of the file in the thumbnail host (a video's frame, an audio file's
+/// cover art, an AVIF picture through its codec), or nothing when it has none.
+fn windows_thumbnail(shell: &dyn Shell, path: &Path) -> PreviewData {
+    shell
+        .video_thumbnail(path, IMAGE_SIDE)
+        .ok()
+        .flatten()
+        .map_or(PreviewData::Nothing, picture_data)
 }
 
 /// Read and decode on a background thread.
@@ -581,6 +593,16 @@ pub(super) fn load(
     }
     match kind {
         FileKind::Image if entry.extension() == "svg" => load_svg(fs, svg, path, size),
+        // A picture Arke doesn't decode itself (AVIF): Windows' thumbnail of it, made in the
+        // thumbnail host as in the icons view, if a codec for it is installed. Its size is not the
+        // file's, so no dimensions are shown for it ([`shows_pixel_size`]). Not on a server,
+        // which the host can't read.
+        FileKind::Image
+            if arke_core::filetype::can_windows_image_thumbnail(entry)
+                && !arke_core::remote::is_remote(path) =>
+        {
+            windows_thumbnail(shell, path)
+        }
         FileKind::Image if size <= arke_core::filetype::MAX_THUMBNAIL_SOURCE => {
             let Ok(bytes) = fs.read(path, arke_core::filetype::MAX_THUMBNAIL_SOURCE) else {
                 return PreviewData::Nothing;
@@ -592,11 +614,9 @@ pub(super) fn load(
         // A frame, or an audio file's cover art, as in the icons view (made by Windows in the
         // thumbnail host). The picture's size is not the file's, so no dimensions are shown for
         // it ([`shows_pixel_size`]).
-        FileKind::Video | FileKind::Audio if size > 0 && !entry.is_cloud_placeholder() => shell
-            .video_thumbnail(path, IMAGE_SIDE)
-            .ok()
-            .flatten()
-            .map_or(PreviewData::Nothing, picture_data),
+        FileKind::Video | FileKind::Audio if size > 0 && !entry.is_cloud_placeholder() => {
+            windows_thumbnail(shell, path)
+        }
         FileKind::Text | FileKind::Code => {
             let Ok(bytes) = fs.read_head(path, TEXT_HEAD) else {
                 return PreviewData::Nothing;
