@@ -321,6 +321,8 @@ struct FakeShell {
     type_icon_sizes: Mutex<Vec<u32>>,
     /// Videos asked for a thumbnail; ones named `broken*` have none.
     video_thumbs: Mutex<Vec<PathBuf>>,
+    /// The long sides those thumbnails were asked at, in the same order.
+    video_thumb_sides: Mutex<Vec<u32>>,
     /// Files on a phone whose picture was asked for.
     device_thumbs: Mutex<Vec<PathBuf>>,
     /// Files asked for their details; ones named `silent*` have none.
@@ -1971,6 +1973,7 @@ impl Shell for FakeShell {
             "video_thumbnail called on the UI thread"
         );
         self.video_thumbs.lock().push(path.to_path_buf());
+        self.video_thumb_sides.lock().push(max_side);
         let name = path
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned());

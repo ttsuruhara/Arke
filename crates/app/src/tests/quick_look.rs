@@ -360,6 +360,47 @@ fn left_and_right_step_through_the_items_in_quick_look(cx: &mut TestAppContext) 
     assert!(view.update(cx, |v, _| v.quick_look.open));
 }
 
+/// A click on a large AVIF in Quick Look shows it at its own actual size (from its header, not
+/// the size of the preview Windows made) and asks Windows for a sharp picture to zoom in on.
+#[gpui::test]
+fn a_large_avif_zooms_to_its_own_size_with_a_sharp_picture(cx: &mut TestAppContext) {
+    let head = arke_core::photo_header::fixtures::avif_head(4000, 3000, false, false);
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\q", vec![file("big.avif", head.len() as u64)]);
+    fs.set_content(Path::new(r"C:\q\big.avif"), head);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\q");
+    wait_until(cx, &view, "load", loaded(r"C:\q"));
+    cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+    cx.simulate_keystrokes("down space");
+    wait_until_app(cx, &view, "big.avif previewed", previewed);
+    cx.run_until_parked();
+    // Actual size and the zoom percentages go by this size.
+    let size = view.update(cx, |v, cx| {
+        match v.preview.read(cx).shown().map(|p| &p.body) {
+            Some(PreviewBody::Image { width, height, .. }) => Some((*width, *height)),
+            _ => None,
+        }
+    });
+    assert_eq!(size, Some((4000, 3000)), "the picture's own size");
+    assert_eq!(*shell.video_thumb_sides.lock(), [1600], "the preview");
+
+    let stage = cx
+        .debug_bounds("ql-image")
+        .expect("the picture on the stage");
+    cx.simulate_click(stage.center(), Modifiers::none());
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while *shell.video_thumb_sides.lock() != [1600, 4096] {
+        assert!(
+            Instant::now() < deadline,
+            "Windows not asked for ZOOM_SIDE: {:?}",
+            shell.video_thumb_sides.lock()
+        );
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 fn saved_look(cx: &mut VisualTestContext) -> (Option<u16>, Option<u16>) {
     cx.update(|_, cx| {
         let settings = &crate::settings::SettingsStore::global(cx).read(cx).settings;
