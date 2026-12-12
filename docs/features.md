@@ -1,6 +1,6 @@
 # Features
 
-What Arke does, in more detail than the [README](../README.md). What changed when is in the
+What Arke does, in more detail than the [README](https://github.com/Koimsurai/Arke#readme). What changed when is in the
 [changelog](../CHANGELOG.md), every shortcut in the [keyboard guide](keyboard.md).
 
 *Experimental* features are covered by automated tests and local test servers but not yet widely

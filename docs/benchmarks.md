@@ -1,6 +1,6 @@
 # How the numbers were measured
 
-The table is in the [README](../README.md#performance). One PC: Intel i9-13900, 64 GB RAM, Samsung 990
+The table is in the [README](https://github.com/Koimsurai/Arke#performance). One PC: Intel i9-13900, 64 GB RAM, Samsung 990
 PRO NVMe, Windows 11 (build 26200), with real-time antivirus scanning on, which slows every program
 down. File system caches were warm.
 
