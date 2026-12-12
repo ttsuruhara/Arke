@@ -1,5 +1,6 @@
-//! Per-folder view memory, like Windows File Explorer: the view mode, icon size and sort the user
-//! picked in a folder come back whenever that folder is opened again, in any tab and after a restart.
+//! Per-folder view memory, like Windows File Explorer: the view mode, icon size, sort and Details
+//! column widths the user picked in a folder come back whenever that folder is opened again, in any
+//! tab and after a restart.
 //!
 //! Stored in its own file, `%APPDATA%\Arke\folder_views.json`, next to `settings.json` rather than
 //! inside it:
@@ -14,7 +15,7 @@
 //! Like the settings, the file is read and written on background threads only (never the UI
 //! thread): reads at startup, writes after a short pause that merges a burst of changes.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -23,6 +24,7 @@ use gpui::{App, AppContext, Context, Entity, Global, Task};
 use serde::{Deserialize, Serialize};
 
 use crate::explorer::{IconSize, ViewMode};
+use crate::prefs::Col;
 use crate::settings::SortBy;
 
 /// How many folders are remembered; the least recently used one is forgotten first.
@@ -46,6 +48,61 @@ pub(crate) struct FolderView {
     pub(crate) ascending: bool,
     /// Further sort keys (Shift+click in the header).
     pub(crate) then: [Option<SortKey>; MAX_SORT_KEYS - 1],
+    /// Details columns sized in this folder; the others follow the widths shared by every folder
+    /// (`column_widths` in `settings.json`).
+    pub(crate) widths: ColWidths,
+}
+
+/// Details column widths sized by hand in one folder, in pixels. A column not sized there has
+/// none and follows the width shared by every folder.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ColWidths([u16; Col::ALL.len()]);
+
+impl ColWidths {
+    /// No column sized: every one follows the shared widths.
+    pub(crate) const NONE: Self = Self([0; Col::ALL.len()]);
+
+    /// The width `col` was sized to here (`None`: the shared width).
+    pub(crate) fn get(self, col: Col) -> Option<gpui::Pixels> {
+        match self.0[col as usize] {
+            0 => None,
+            w => Some(gpui::px(f32::from(w))),
+        }
+    }
+
+    /// Size `col` here (`None`: back to the shared width), within the column's allowed range.
+    pub(crate) fn set(&mut self, col: Col, width: Option<gpui::Pixels>) {
+        self.0[col as usize] = width.map_or(0, |w| {
+            // Clamped to at most 1600 px, so it always fits
+            f32::from(col.clamp(w)).round() as u16
+        });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_empty(self) -> bool {
+        self == Self::NONE
+    }
+
+    /// As stored: the sized columns by their `settings.json` key.
+    fn to_stored(self) -> BTreeMap<String, u16> {
+        Col::ALL
+            .into_iter()
+            .filter(|&col| self.0[col as usize] != 0)
+            .map(|col| (col.key().to_owned(), self.0[col as usize]))
+            .collect()
+    }
+
+    /// From the file: unknown columns (a newer Arke) are dropped and sizes out of range are
+    /// brought back into it.
+    fn from_stored(stored: &BTreeMap<String, u16>) -> Self {
+        let mut out = Self::NONE;
+        for (key, &width) in stored {
+            if let Some(col) = Col::from_key(key).filter(|_| width != 0) {
+                out.set(col, Some(gpui::px(f32::from(width))));
+            }
+        }
+        out
+    }
 }
 
 /// The key a folder is remembered under. Windows paths are case-insensitive and the same folder
@@ -113,6 +170,14 @@ struct StoredFolder {
     /// Secondary and tertiary sort keys; left out when there are none. Older Arke ignores it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     then_by: Vec<StoredKey>,
+    /// Details columns sized in this folder, as `column_widths` in `settings.json` (key and
+    /// pixels); left out when there are none. Missing in older files; older Arke ignores it.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "lenient_widths"
+    )]
+    column_widths: BTreeMap<String, u16>,
 }
 
 /// A further sort key as stored.
@@ -161,6 +226,22 @@ fn then_keys(primary: SortColumn, stored: &[StoredKey]) -> [Option<SortKey>; MAX
 fn lenient_icon_size<'de, D: serde::Deserializer<'de>>(d: D) -> Result<IconSize, D::Error> {
     let value = serde_json::Value::deserialize(d)?;
     Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
+/// Column widths that can't be read (a hand edit: not a number, negative, too big) are dropped one
+/// by one rather than dropping the folder.
+fn lenient_widths<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, u16>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(value.as_object().map_or_default(|map| {
+        map.iter()
+            .filter_map(|(key, w)| {
+                let w = u16::try_from(w.as_u64()?).ok()?;
+                Some((key.clone(), w))
+            })
+            .collect()
+    }))
 }
 
 /// The file: most recently used folder first.
@@ -285,6 +366,7 @@ impl FolderViews {
                         .flatten()
                         .map(|k| StoredKey::from_key(*k))
                         .collect(),
+                    column_widths: s.view.widths.to_stored(),
                 })
                 .collect(),
         }
@@ -303,6 +385,7 @@ impl FolderViews {
                     column: folder.sort_by.column(),
                     ascending: !folder.descending,
                     then: then_keys(folder.sort_by.column(), &folder.then_by),
+                    widths: ColWidths::from_stored(&folder.column_widths),
                 },
             );
         }
@@ -545,6 +628,7 @@ mod tests {
             column,
             ascending,
             then: [None; MAX_SORT_KEYS - 1],
+            widths: ColWidths::NONE,
         }
     }
 
@@ -779,6 +863,53 @@ mod tests {
         assert!(String::from_utf8_lossy(&json).contains(r#""icons":132"#));
         let mut back = FolderViews::from_folders(parse(&json, path).unwrap(), MAX_FOLDERS);
         assert_eq!(back.get(Path::new(r"C:\pics")), Some(between));
+    }
+
+    /// Column widths sized in a folder round-trip by column key; a folder without any writes no
+    /// `column_widths`, files from before them load with none, and a hand edit's unknown columns,
+    /// bad values and sizes out of range don't cost the folder.
+    #[test]
+    fn column_widths_round_trip_and_old_files_have_none() {
+        let mut sized = fv(ViewMode::Details, SortColumn::Name, true);
+        sized.widths.set(Col::Name, Some(gpui::px(420.)));
+        sized.widths.set(Col::Size, Some(gpui::px(96.4)));
+        assert_eq!(sized.widths.get(Col::Size), Some(gpui::px(96.)));
+        assert_eq!(sized.widths.get(Col::Type), None);
+        let mut views = FolderViews::default();
+        views.insert(Path::new(r"C:\sized"), sized);
+        views.insert(Path::new(r"C:\plain"), icons());
+        let text = serde_json::to_string(&views.to_file()).unwrap();
+        assert_eq!(text.matches("column_widths").count(), 1, "{text}");
+        assert!(
+            text.contains(r#""column_widths":{"name":420,"size":96}"#),
+            "{text}"
+        );
+        let path = Path::new("folder_views.json");
+        let mut back = FolderViews::from_folders(parse(text.as_bytes(), path).unwrap(), 9);
+        assert_eq!(back.get(Path::new(r"C:\sized")), Some(sized));
+        assert_eq!(back.get(Path::new(r"C:\plain")), Some(icons()));
+
+        let old = br#"{"version": 1, "folders": [
+            {"path": "C:\\old", "view": "details", "sort_by": "name"},
+            {"path": "C:\\odd", "view": "details", "sort_by": "name", "column_widths":
+                {"type": 130, "rating": 80, "size": "wide", "modified": -5, "attributes": 9000,
+                 "extension": 0}},
+            {"path": "C:\\junk", "view": "details", "sort_by": "name", "column_widths": 7}
+        ]}"#;
+        let mut views = FolderViews::from_folders(parse(old, path).unwrap(), 9);
+        assert_eq!(views.len(), 3);
+        assert!(views.get(Path::new(r"C:\old")).unwrap().widths.is_empty());
+        assert!(views.get(Path::new(r"C:\junk")).unwrap().widths.is_empty());
+        let odd = views.get(Path::new(r"C:\odd")).unwrap().widths;
+        assert_eq!(odd.get(Col::Type), Some(gpui::px(130.)));
+        assert_eq!(
+            odd.get(Col::Attributes),
+            Some(gpui::px(480.)),
+            "brought into range"
+        );
+        for col in [Col::Size, Col::Modified, Col::Extension, Col::Name] {
+            assert_eq!(odd.get(col), None, "{col:?}");
+        }
     }
 
     /// Recorded before the file finished loading: kept, and newer than what was on disk.
