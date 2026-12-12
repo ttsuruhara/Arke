@@ -28,8 +28,8 @@ pub(in crate::workspace) enum DefaultView {
 }
 
 impl DefaultView {
-    /// What `s` holds: icons at a size that isn't one of the four named ones (a file edited by
-    /// hand) matches no option.
+    /// What `s` holds: icons at a size that isn't one of those offered (a file edited by hand)
+    /// matches no option.
     pub(in crate::workspace) const fn of(s: &Settings) -> Self {
         match s.default_view {
             ViewMode::Details => Self::Details,
@@ -55,9 +55,13 @@ impl DefaultView {
 }
 
 /// The views a folder can open in.
-pub(super) fn default_view_options() -> [(DefaultView, Cow<'static, str>); 7] {
+pub(super) fn default_view_options() -> [(DefaultView, Cow<'static, str>); 8] {
     [
         (DefaultView::Details, t!("settings.view_details")),
+        (
+            DefaultView::Icons(IconSize::LARGEST),
+            t!("settings.view_icons_largest"),
+        ),
         (
             DefaultView::Icons(IconSize::EXTRA_LARGE),
             t!("menu.view_icons_xl"),
@@ -370,8 +374,8 @@ mod folder_order_tests {
 mod default_view_tests {
     use super::*;
 
-    /// #477: the default view offers Details, the four icon sizes and Columns, and stores a pick
-    /// in the two settings the file always had room for.
+    /// #477: the default view offers Details, the four icon sizes and the largest one, Columns and
+    /// Photos, and stores a pick in the two settings the file always had room for.
     #[test]
     fn the_default_view_offers_every_icon_size_and_stores_in_two_settings() {
         let options = default_view_options();
@@ -380,6 +384,7 @@ mod default_view_tests {
             values,
             [
                 DefaultView::Details,
+                DefaultView::Icons(IconSize::LARGEST),
                 DefaultView::Icons(IconSize::EXTRA_LARGE),
                 DefaultView::Icons(IconSize::LARGE),
                 DefaultView::Icons(IconSize::MEDIUM),
@@ -392,7 +397,7 @@ mod default_view_tests {
         assert!(labels.iter().all(|l| !l.is_empty()));
         labels.sort();
         labels.dedup();
-        assert_eq!(labels.len(), 7, "seven different labels");
+        assert_eq!(labels.len(), 8, "eight different labels");
         // The photo wall keeps the icon size too.
         let mut s = Settings::default();
         DefaultView::Icons(IconSize::SMALL).store(&mut s);
@@ -425,5 +430,31 @@ mod default_view_tests {
         });
         let s: Settings = serde_json::from_value(old).expect("an older file reads");
         assert_eq!(DefaultView::of(&s), DefaultView::Icons(IconSize::LARGE));
+    }
+
+    /// New settings (no file yet) open folders' icons at the largest size, and the default view
+    /// offers it, so it shows as picked.
+    #[test]
+    fn new_settings_default_to_the_largest_icons() {
+        let s = Settings::default();
+        assert_eq!(s.default_icon_size, IconSize::LARGEST);
+        assert!(
+            default_view_options()
+                .iter()
+                .any(|(v, _)| *v == DefaultView::Icons(IconSize::LARGEST))
+        );
+        // A file that names a size keeps it.
+        let picked = serde_json::json!({ "default_icon_size": "medium" });
+        let s: Settings = serde_json::from_value(picked).expect("a file reads");
+        assert_eq!(s.default_icon_size, IconSize::MEDIUM);
+        // The largest size is written in pixels and read back.
+        let mut s = Settings::default();
+        DefaultView::Icons(IconSize::LARGEST).store(&mut s);
+        let back: Settings =
+            serde_json::from_value(serde_json::to_value(&s).expect("writes")).expect("reads back");
+        assert_eq!(
+            DefaultView::of(&back),
+            DefaultView::Icons(IconSize::LARGEST)
+        );
     }
 }

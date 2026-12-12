@@ -1784,8 +1784,9 @@ fn tab_goes_round_the_view_options_flyout(cx: &mut TestAppContext) {
 }
 
 /// The View options flyout from the keyboard: Space opens it on the current layout; Down and
-/// Enter pick Icons; the slider's Right makes the icons bigger; Space flips a switch; Esc goes
-/// back to the button. Opened with the mouse, it leaves the focus in the list (#322).
+/// Enter pick Icons; the slider's Left and Right make the icons smaller and bigger; Space flips a
+/// switch; Esc goes back to the button. Opened with the mouse, it leaves the focus in the list
+/// (#322).
 #[gpui::test]
 fn the_view_options_flyout_works_from_the_keyboard(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
@@ -1827,7 +1828,11 @@ fn the_view_options_flyout_works_from_the_keyboard(cx: &mut TestAppContext) {
         focused(&tree(cx)),
         ("Slider".to_owned(), t!("view.icon_size").into_owned())
     );
+    // New settings start at the largest size: Left first, so Right has room.
+    let largest = view.update(cx, |v, _| v.icons.size);
+    cx.simulate_keystrokes("left");
     let before = view.update(cx, |v, _| v.icons.size);
+    assert!(before < largest, "Left makes them smaller");
     cx.simulate_keystrokes("right");
     assert!(
         view.update(cx, |v, _| v.icons.size) > before,

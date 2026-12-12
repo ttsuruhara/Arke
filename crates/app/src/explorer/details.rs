@@ -125,7 +125,7 @@ impl Explorer {
                 .iter()
                 .filter(|col| col.shown())
                 .fold(px(0.), |sum, col| {
-                    sum + layout::col_gap() + self.col_width(*col)
+                    sum + layout::col_gap() + crate::prefs::width(*col)
                 });
             let pad = layout::row_pad_l() + layout::row_pad_r();
             self.measured.pane_width - layout::list_chrome() < pad + layout::name_min() + others
@@ -146,17 +146,13 @@ impl Explorer {
                 crate::prefs::size_width(),
             ]
         } else if self.view_mode == ViewMode::Details {
-            self.detail_columns()
-                .map(|col| self.col_width(col))
-                .collect()
+            self.detail_columns().map(crate::prefs::width).collect()
         } else {
             return None;
         };
         Some(layout::columns(
             self.measured.pane_width - layout::list_chrome(),
-            self.folder_column_width(Col::Name)
-                .or_else(|| crate::prefs::user_width(Col::Name))
-                .or(held_name),
+            crate::prefs::user_width(Col::Name).or(held_name),
             &others,
         ))
     }
@@ -165,26 +161,7 @@ impl Explorer {
     pub(super) fn column_width(&self, col: Col) -> Pixels {
         match (col, self.measured.cols) {
             (Col::Name, Some(cols)) => cols.name,
-            _ => self.col_width(col),
-        }
-    }
-
-    /// Width of `col` in this pane: as sized in the folder shown (`explorer/folder_view.rs`),
-    /// else the width shared by every folder (Name's real default depends on the pane, see
-    /// `compute_columns`).
-    pub(super) fn col_width(&self, col: Col) -> Pixels {
-        self.folder_column_width(col)
-            .unwrap_or_else(|| crate::prefs::width(col))
-    }
-
-    /// Size `col` while dragging or fitting (`None`: back to its default): for the folder shown
-    /// when the per-folder memory is on, else for every folder. Saving is up to the caller.
-    fn set_column_width(&mut self, col: Col, width: Option<Pixels>, cx: &mut Context<Self>) {
-        if self.sizes_folder_columns() {
-            self.set_folder_column_width(col, width);
-            cx.notify();
-        } else {
-            crate::prefs::set_width(col, width, cx);
+            _ => crate::prefs::width(col),
         }
     }
 
@@ -479,7 +456,7 @@ impl Explorer {
             // The label part of the Name header (see `name_header`).
             return cell.flex_1().min_w_0().into_any_element();
         }
-        let cell = cell.w(self.col_width(col)).flex_none();
+        let cell = cell.w(crate::prefs::width(col)).flex_none();
         let cell = if col == Col::Size {
             cell.justify_end()
         } else {
@@ -500,18 +477,9 @@ impl Explorer {
         });
     }
 
-    /// After resizing: save the current widths, to the folder's memory when they are the folder's,
-    /// else to settings (shared by all windows).
+    /// After resizing: save the current widths to settings (shared by all windows).
     pub(crate) fn save_column_widths(&mut self, cx: &mut Context<Self>) {
         if !std::mem::take(&mut self.details.resized) {
-            return;
-        }
-        if self.sizes_folder_columns() {
-            log::info!(
-                "folder column widths: {:?}",
-                Col::ALL.map(|col| self.folder_column_width(col))
-            );
-            self.remember_folder_view(cx);
             return;
         }
         log::info!(
@@ -535,7 +503,7 @@ impl Explorer {
     fn autofit_column(&mut self, col: Col, window: &Window, cx: &mut Context<Self>) {
         let width = self.content_width(col, window);
         log::info!("column fit: {col:?} {width:?}");
-        self.set_column_width(col, width, cx);
+        crate::prefs::set_width(col, width, cx);
         self.details.resized = true;
         self.save_column_widths(cx);
     }
@@ -716,8 +684,7 @@ impl Explorer {
     /// A Details row's cells after Name, in the header's order.
     pub(super) fn detail_cells(&self, entry: &Entry) -> Vec<AnyElement> {
         self.detail_columns()
-            .map(|col| (col, self.col_width(col)))
-            .map(|(col, w)| match col {
+            .map(|col| match col {
                 Col::Modified | Col::Created => {
                     let time = if col == Col::Modified {
                         entry.modified
@@ -725,35 +692,35 @@ impl Explorer {
                         entry.created
                     };
                     let text = self.date_text(time, crate::prefs::full_dates());
-                    date_cell(text, w).into_any_element()
+                    date_cell(text, crate::prefs::width(col)).into_any_element()
                 }
-                Col::Size => size_cell(entry, self.folder_size(&entry.name), w).into_any_element(),
-                Col::Type => text_cell(col, w, arke_core::format::type_label(entry)),
-                Col::Extension => text_cell(col, w, shown_extension(entry)),
-                Col::Attributes => text_cell(col, w, entry.attribute_letters()),
-                Col::LinkTarget => self.link_target_cell(entry, w),
-                Col::Dimensions => text_cell(col, w, self.dimensions_text(entry)),
+                Col::Size => size_cell(entry, self.folder_size(&entry.name)).into_any_element(),
+                Col::Type => text_cell(col, arke_core::format::type_label(entry)),
+                Col::Extension => text_cell(col, shown_extension(entry)),
+                Col::Attributes => text_cell(col, entry.attribute_letters()),
+                Col::LinkTarget => self.link_target_cell(entry),
+                Col::Dimensions => text_cell(col, self.dimensions_text(entry)),
                 // Never listed after Name (Location only exists in search results).
                 Col::Name | Col::Location => div().into_any_element(),
             })
             .collect()
     }
 
-    fn link_target_cell(&self, entry: &Entry, width: Pixels) -> AnyElement {
+    fn link_target_cell(&self, entry: &Entry) -> AnyElement {
         let state = entry
             .is_link()
             .then(|| self.details.link_targets.targets.get(&entry.name))
             .flatten();
         match state {
-            Some(LinkState::Known(target)) => text_cell(Col::LinkTarget, width, target.clone()),
+            Some(LinkState::Known(target)) => text_cell(Col::LinkTarget, target.clone()),
             Some(LinkState::Reading) => div()
-                .w(width)
+                .w(crate::prefs::width(Col::LinkTarget))
                 .flex_none()
                 .text_size(theme::fs_12())
                 .text_color(theme::text_subtle())
                 .child("…")
                 .into_any_element(),
-            Some(LinkState::Unreadable) | None => text_cell(Col::LinkTarget, width, ""),
+            Some(LinkState::Unreadable) | None => text_cell(Col::LinkTarget, ""),
         }
     }
 
@@ -933,11 +900,11 @@ impl DateTexts {
     }
 }
 
-/// Small muted text in a fixed-width column `width` wide.
-fn text_cell(col: Col, width: Pixels, text: impl Into<SharedString>) -> AnyElement {
+/// Small muted text in a fixed-width column.
+fn text_cell(col: Col, text: impl Into<SharedString>) -> AnyElement {
     div()
         .debug_selector(move || format!("cell-{}", col.key()))
-        .w(width)
+        .w(crate::prefs::width(col))
         .flex_none()
         .truncate()
         .text_size(theme::fs_12())
@@ -1025,7 +992,7 @@ impl Explorer {
                 if let Some((c, from, start)) = this.details.drag
                     && c == col
                 {
-                    this.set_column_width(col, Some(start + e.position.x - from), cx);
+                    crate::prefs::set_width(col, Some(start + e.position.x - from), cx);
                     this.details.resized = true;
                     cx.notify();
                 }

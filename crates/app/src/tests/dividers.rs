@@ -377,10 +377,6 @@ fn details(cx: &mut TestAppContext) -> (Entity<Explorer>, &mut VisualTestContext
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     cx.simulate_resize(gpui::size(px(1600.), px(800.)));
     cx.update(|_, cx| {
-        // Sized for every folder, saved to settings (not the per-folder memory)
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.remember_folder_views = false, cx);
-        });
         crate::prefs::apply(&SettingsStore::global(cx).read(cx).settings.clone(), cx);
     });
     cx.run_until_parked();

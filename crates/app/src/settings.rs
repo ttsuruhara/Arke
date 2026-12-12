@@ -980,7 +980,8 @@ pub(crate) struct Settings {
     /// View mode for new tabs.
     pub(crate) default_view: ViewMode,
     /// Icon size of the Icons view for new tabs and folders with no view of their own (#477).
-    /// Older files and older versions have none: it stays the size Icons always had.
+    /// New settings start at the largest size; a file without one (from before #477) keeps large
+    /// icons, the size Icons always had there (`settings/read.rs`).
     pub(crate) default_icon_size: IconSize,
     /// Remember the view and sort for each folder (`folder_views.rs`), like Windows File Explorer.
     /// Off: every tab keeps its own view and sort, following the defaults until changed.
@@ -1248,7 +1249,7 @@ impl Default for Settings {
             sort_descending: false,
             folders: FolderOrder::default(),
             default_view: ViewMode::default(),
-            default_icon_size: IconSize::default(),
+            default_icon_size: IconSize::LARGEST,
             remember_folder_views: true,
             keep_running: true,
             open_folders_in_arke: false,
@@ -3308,6 +3309,8 @@ mod tests {
                 },
                 place: None,
             }],
+            // A file without an icon size keeps large icons, as before #477.
+            default_icon_size: IconSize::LARGE,
             // `material`, `theme`, `update_channel_choice` and `tint`: their defaults.
             other: future_keys(),
             ..Settings::default()

@@ -286,7 +286,8 @@ impl Item {
                 }
             )),
             Self::View(ViewMode::Details) => t!("settings.view_details"),
-            Self::View(ViewMode::Icons) => t!("settings.view_icons"),
+            // The preset sets the view, not its size (largest in new settings): no size named.
+            Self::View(ViewMode::Icons) => t!("view.icons"),
             Self::View(ViewMode::Columns) => t!("settings.view_columns"),
             Self::View(ViewMode::Photos) => t!("settings.view_photos"),
             Self::FullDates(full) => crate::prefs::dates_label(full),

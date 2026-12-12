@@ -70,6 +70,9 @@ macro_rules! settings {
         /// The settings in `keys`: the defaults, with what the file holds on top.
         fn from_keys(mut keys: Map<String, Value>) -> serde_json::Result<Settings> {
             let mut settings = Settings::default();
+            // A file without an icon size is from before #477, when Icons were always large:
+            // it keeps them, while new settings (no file) start at the largest size.
+            settings.default_icon_size = crate::explorer::IconSize::LARGE;
             let Settings {
                 version,
                 other,

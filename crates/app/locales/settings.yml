@@ -1918,6 +1918,17 @@ settings.view_icons:
   ru: "Крупные значки"
   fr: "Grandes icônes"
   ko: "큰 아이콘"
+settings.view_icons_largest:
+  en: "Largest icons"
+  zh-TW: "最大圖示"
+  zh-CN: "最大图标"
+  de: "Größte Symbole"
+  es: "Iconos máximos"
+  pt-BR: "Ícones máximos"
+  ja: "最大アイコン"
+  ru: "Самые крупные значки"
+  fr: "Icônes maximales"
+  ko: "가장 큰 아이콘"
 settings.view_columns:
   en: "Columns"
   zh-TW: "分欄"

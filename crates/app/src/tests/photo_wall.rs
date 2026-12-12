@@ -494,22 +494,30 @@ fn the_pictures_slide_when_one_goes(cx: &mut TestAppContext) {
     assert_eq!(appear, 0, "nothing came");
 }
 
-/// Ctrl+wheel makes the pictures bigger and the wall stays the wall.
+/// Ctrl+wheel makes the pictures smaller and bigger and the wall stays the wall.
 #[gpui::test]
 fn ctrl_wheel_sizes_the_pictures(cx: &mut TestAppContext) {
     let (view, cx) = open_wall(cx);
+    let list = view.update(cx, |v, _| v.list_bounds_for_test());
+    let wheel = |cx: &mut VisualTestContext, notches: f32| {
+        cx.simulate_event(ScrollEvent {
+            position: list.origin + point(px(80.), px(120.)),
+            delta: ScrollDelta::Lines(point(0., notches)),
+            modifiers: Modifiers::control(),
+            ..ScrollEvent::default()
+        });
+        cx.run_until_parked();
+        redraw(cx);
+    };
+    // New settings start at the largest size: six notches down first, to 208 px columns.
+    let largest = view.update(cx, |v, _| v.icons.size);
+    wheel(cx, -6.);
+    assert_eq!(view.update(cx, |v, _| v.view_mode), ViewMode::Photos);
+    assert!(view.update(cx, |v, _| v.icons.size) < largest);
     let before = view.update(cx, |v, _| v.icons.size);
     let width = cells(&view, cx)[1].w;
-    let list = view.update(cx, |v, _| v.list_bounds_for_test());
-    cx.simulate_event(ScrollEvent {
-        position: list.origin + point(px(80.), px(120.)),
-        // Six notches: from large icons' 176 px columns to 448 px ones.
-        delta: ScrollDelta::Lines(point(0., 6.)),
-        modifiers: Modifiers::control(),
-        ..ScrollEvent::default()
-    });
-    cx.run_until_parked();
-    redraw(cx);
+    // Six notches up: back to 512 px columns.
+    wheel(cx, 6.);
     assert_eq!(view.update(cx, |v, _| v.view_mode), ViewMode::Photos);
     assert!(view.update(cx, |v, _| v.icons.size) > before);
     assert!(cells(&view, cx)[1].w > width, "wider columns");

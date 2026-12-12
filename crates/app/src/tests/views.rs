@@ -127,7 +127,7 @@ fn icon_sizes_by_keys_and_ctrl_wheel(cx: &mut TestAppContext) {
         v.navigate(PathBuf::from(r"C:\other"), NavKind::New, cx);
     });
     wait_until(cx, &view, "other", loaded(r"C:\other"));
-    assert_eq!(icons_of(&view, cx), (ViewMode::Details, IconSize::LARGE));
+    assert_eq!(icons_of(&view, cx), (ViewMode::Details, IconSize::LARGEST));
     view.update(cx, |v, cx| {
         v.navigate(PathBuf::from(r"C:\many"), NavKind::New, cx);
     });
@@ -203,8 +203,9 @@ fn view_options_flyout(cx: &mut TestAppContext) {
     click(cx, "vo-details-tree");
     assert!(cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.details_tree));
     // Icons from the flyout, then a slider position between two of Explorer's sizes.
+    // Icons at the default size: the largest in new settings.
     click(cx, "vo-icons");
-    assert_eq!(icons_of(&view, cx), (ViewMode::Icons, IconSize::LARGE));
+    assert_eq!(icons_of(&view, cx), (ViewMode::Icons, IconSize::LARGEST));
     assert!(
         view.update(cx, |v, _| v.view_options.is_open()),
         "stays open"

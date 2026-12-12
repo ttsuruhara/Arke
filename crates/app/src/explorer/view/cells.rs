@@ -607,15 +607,13 @@ pub(in crate::explorer) fn hit_location(base: Option<&Path>, hit: &arke_core::Se
     }
 }
 
-/// The Size column's cell, `width` wide.
 pub(in crate::explorer) fn size_cell(
     entry: &Entry,
     folder: super::super::sizes::FolderSize,
-    width: Pixels,
 ) -> impl IntoElement {
     let (text, subtle) = size_text(entry, folder);
     div()
-        .w(width)
+        .w(crate::prefs::size_width())
         .flex_none()
         .flex()
         .justify_end()

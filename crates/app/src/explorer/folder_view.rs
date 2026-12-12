@@ -2,13 +2,8 @@
 //!
 //! Rules, with "Remember view for each folder" on:
 //! - Opening a folder (new tab, back/forward, path bar, sidebar, double-click) shows its remembered
-//!   view, icon size, sort and Details column widths, or the Settings defaults when it has none.
-//!   Refreshing changes nothing.
-//! - Picking a view or sort, or sizing a Details column, records it for the folder shown. Leaving a
-//!   folder records nothing.
-//! - Column widths are kept per column: one not sized in the folder follows the widths shared by
-//!   every folder (`column_widths` in Settings), which sizing a column with the memory on leaves
-//!   alone.
+//!   view, icon size and sort, or the Settings defaults when it has none. Refreshing changes nothing.
+//! - Picking a view or sort records it for the folder shown. Leaving a folder records nothing.
 //! - Search results neither record nor apply: they aren't a folder.
 //! - Columns view is a way of browsing: moving to the parent, a subfolder or a sibling (what the
 //!   columns themselves do) keeps the columns and the sort instead of switching per folder.
@@ -19,17 +14,15 @@
 //!   defaults.
 //!
 //! With it off, a tab keeps its own view and sort and follows the defaults until changed, as
-//! before; nothing is recorded or applied, and column widths are the shared ones, sized for every
-//! folder at once.
+//! before; nothing is recorded or applied.
 
 use std::path::Path;
 
 use arke_core::{NavKind, SortColumn, SortSpec};
-use gpui::{Context, Entity, Pixels};
+use gpui::{Context, Entity};
 
 use super::{Explorer, IconSize, ViewMode};
-use crate::folder_views::{ColWidths, FolderView, FolderViewStore, folder_key};
-use crate::prefs::Col;
+use crate::folder_views::{FolderView, FolderViewStore, folder_key};
 use crate::shell::{KnownFolder, PlaceKind};
 
 /// What a tab showed before a navigation applied the target's view, to put back if the target
@@ -39,7 +32,6 @@ struct Before {
     sort: SortSpec,
     view: ViewMode,
     icons: IconSize,
-    widths: ColWidths,
     applied: bool,
     downloads: bool,
 }
@@ -85,8 +77,6 @@ pub(super) struct State {
     /// Last seen default sort, view and icon size. Tabs still on the old defaults follow when
     /// settings change.
     defaults: Defaults,
-    /// The Details column widths sized in the folder shown (none: the shared widths)
-    widths: ColWidths,
 }
 
 /// The Settings defaults of a folder's view: sort, view, and the size icons come in.
@@ -101,7 +91,6 @@ impl State {
             resets: store.resets(),
             loaded: store.loaded(),
             defaults,
-            widths: ColWidths::NONE,
         }
     }
 
@@ -155,7 +144,6 @@ impl Explorer {
                 sort: self.sort,
                 view: self.view_mode,
                 icons: self.icons.size,
-                widths: self.folder_view.widths,
                 applied: self.folder_view.applied,
                 downloads: self.folder_view.downloads,
             });
@@ -177,7 +165,6 @@ impl Explorer {
         };
         self.folder_view.applied = remembered.is_some();
         self.folder_view.downloads = remembered.is_none() && self.is_downloads(target);
-        self.folder_view.widths = remembered.map_or(ColWidths::NONE, |v| v.widths);
         // Only the field: the listing about to be requested comes sorted this way, and the folder
         // being left shouldn't be re-sorted for the moment it stays on screen.
         self.sort = sort;
@@ -242,32 +229,10 @@ impl Explorer {
         if let Some(before) = pending.before {
             self.folder_view.applied = before.applied;
             self.folder_view.downloads = before.downloads;
-            self.folder_view.widths = before.widths;
             self.sort = before.sort;
             self.set_icon_size(before.icons);
             self.set_view_mode(before.view, cx);
         }
-    }
-
-    /// Whether sizing a Details column is for the folder shown rather than every folder: the memory
-    /// is on and the tab shows a folder, not search results (whose columns are the shared ones).
-    pub(super) const fn sizes_folder_columns(&self) -> bool {
-        self.folder_view.enabled && !self.search.mode
-    }
-
-    /// The width `col` was sized to in the folder shown (`None`: the shared width).
-    pub(super) fn folder_column_width(&self, col: Col) -> Option<Pixels> {
-        if self.sizes_folder_columns() {
-            self.folder_view.widths.get(col)
-        } else {
-            None
-        }
-    }
-
-    /// Size `col` for the folder shown (`None`: back to the shared width). Recording it is up to
-    /// the caller (on release), as for the shared widths.
-    pub(super) fn set_folder_column_width(&mut self, col: Col, width: Option<Pixels>) {
-        self.folder_view.widths.set(col, width);
     }
 
     /// The user picked a view or sort: remember it for the folder shown.
@@ -292,7 +257,6 @@ impl Explorer {
             column: self.sort.column,
             ascending: self.sort.ascending,
             then: self.sort.then,
-            widths: self.folder_view.widths,
         };
         FolderViewStore::global(cx).update(cx, |s, cx| s.record(&path, view, cx));
     }
@@ -305,8 +269,6 @@ impl Explorer {
             // Off: back to a view of the tab's own, nothing is "remembered" anymore
             self.folder_view.applied &= enabled;
             self.folder_view.downloads &= enabled;
-            // Columns go back to the shared widths (on: the folder's come with the next one opened)
-            self.folder_view.widths = ColWidths::NONE;
         }
         match (self.folder_view.enabled, self.folder_view.applied) {
             (false, _) => DefaultsPolicy::FollowUnchanged,
@@ -330,7 +292,6 @@ impl Explorer {
             self.folder_view.resets = resets;
             if self.folder_view.applied {
                 self.folder_view.applied = false;
-                self.folder_view.widths = ColWidths::NONE;
                 let here = self.display_path().map(Path::to_path_buf);
                 let (sort, view) = here.as_deref().map_or(
                     (self.folder_view.defaults.0, self.folder_view.defaults.1),
@@ -352,7 +313,6 @@ impl Explorer {
                 if let Some(view) = store.update(cx, |s, _| s.lookup(&path)) {
                     self.folder_view.applied = true;
                     self.folder_view.downloads = false;
-                    self.folder_view.widths = view.widths;
                     let sort = self.spec_of(view);
                     self.show_view(sort, view.view, view.icons, cx);
                 } else {

@@ -803,6 +803,7 @@ pub(super) static ROWS: &[Row] = &[
         "icons",
         "columns",
         "extra large",
+        "largest",
         "medium",
         "small",
     ])

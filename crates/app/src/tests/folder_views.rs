@@ -65,7 +65,6 @@ fn view_and_sort_are_remembered_per_folder(cx: &mut TestAppContext) {
             column: SortColumn::Size,
             ascending: false,
             then: [None; 2],
-            widths: crate::folder_views::ColWidths::NONE,
         })
     );
 
@@ -210,7 +209,11 @@ fn the_default_icon_size_reaches_folders_without_a_remembered_view(cx: &mut Test
     wait_until(cx, &view, "load a", loaded(r"C:\a"));
     let size =
         |view: &Entity<Explorer>, cx: &mut VisualTestContext| view.update(cx, |v, _| v.icons.size);
-    assert_eq!(size(&view, cx), IconSize::LARGE, "as before the setting");
+    assert_eq!(
+        size(&view, cx),
+        IconSize::LARGEST,
+        "new settings: the largest"
+    );
 
     change_settings(cx, |s| {
         s.default_view = ViewMode::Icons;
@@ -271,7 +274,6 @@ fn oldest_folder_is_forgotten_past_the_cap(cx: &mut TestAppContext) {
         column: SortColumn::Name,
         ascending: true,
         then: [None; 2],
-        widths: crate::folder_views::ColWidths::NONE,
     };
     cx.update(|_, cx| {
         FolderViewStore::global(cx).update(cx, |s, cx| {
@@ -304,7 +306,6 @@ fn folders_match_regardless_of_case_and_trailing_separators(cx: &mut TestAppCont
         column: SortColumn::Type,
         ascending: true,
         then: [None; 2],
-        widths: crate::folder_views::ColWidths::NONE,
     };
     cx.update(|_, cx| {
         FolderViewStore::global(cx)
