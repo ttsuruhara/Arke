@@ -960,19 +960,20 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         use crate::prefs::Col;
+        let layout = self.column_layout();
         let mut entries: Vec<MenuEntry> = Col::ALL
             .into_iter()
             .filter(|col| Col::MOVABLE.contains(col))
             .map(|col| {
                 MenuEntry::Item(MenuItem {
-                    checked: col.shown(),
+                    checked: layout.shows(col),
                     ..action(col.label(), MenuCommand::ToggleColumn(col), true)
                 })
             })
             .collect();
         entries.push(MenuEntry::Separator);
         entries.push(item_if(
-            crate::prefs::order() != Col::MOVABLE,
+            layout.order != Col::MOVABLE,
             lab("reset_cols", t!("menu.reset_column_order")),
             None,
             MenuCommand::ResetColumnOrder,

@@ -119,11 +119,12 @@ impl Explorer {
     /// wide screen's panes show it as the setting says and a narrow one's don't (the other
     /// columns keep to their sizes and scroll).
     pub(super) fn detail_columns(&self) -> impl Iterator<Item = Col> + use<> {
-        let order = crate::prefs::order();
+        let layout = self.column_layout();
+        let order = layout.order;
         let drop_type = self.pane.split && {
             let others = order
                 .iter()
-                .filter(|col| col.shown())
+                .filter(|col| layout.shows(**col))
                 .fold(px(0.), |sum, col| {
                     sum + layout::col_gap() + self.col_width(*col)
                 });
@@ -132,7 +133,7 @@ impl Explorer {
         };
         order
             .into_iter()
-            .filter(move |&col| col.shown() && !(drop_type && col == Col::Type))
+            .filter(move |&col| layout.shows(col) && !(drop_type && col == Col::Type))
     }
 
     /// The fixed-width columns of the Details view or search results in this pane (`None` in the
@@ -431,6 +432,7 @@ impl Explorer {
                 .child((ix + 1).to_string())
         });
         let label: SharedString = col.label().into_owned().into();
+        let order = self.column_layout().order;
         let cell = div()
             .id(("details-header", col as usize))
             .debug_selector(move || format!("details-header-{}", col.key()))
@@ -466,14 +468,14 @@ impl Explorer {
             .drag_over::<DraggedHeader>(move |style, dragged, _, _| {
                 // A line where the column will land: before this one when moving left, after it
                 // when moving right.
-                match drop_side(dragged.0, col) {
+                match drop_side(&order, dragged.0, col) {
                     Some(true) => style.border_r_2().border_color(theme::signal()),
                     Some(false) => style.border_l_2().border_color(theme::signal()),
                     None => style,
                 }
             })
-            .on_drop(cx.listener(move |_, dragged: &DraggedHeader, _, cx| {
-                Self::move_column(dragged.0, col, cx);
+            .on_drop(cx.listener(move |this, dragged: &DraggedHeader, _, cx| {
+                this.move_column(dragged.0, col, cx);
             }));
         if col == Col::Name {
             // The label part of the Name header (see `name_header`).
@@ -488,15 +490,62 @@ impl Explorer {
         self.resizable(cell, col, cx).into_any_element()
     }
 
-    /// A header was dropped on `target`: move `moved` there and save the order (app-wide).
-    fn move_column(moved: Col, target: Col, cx: &mut gpui::App) {
-        let order = crate::prefs::reordered(crate::prefs::order(), moved, target);
-        if order == crate::prefs::order() {
+    /// A header was dropped on `target`: move `moved` there and save the order, to the folder's
+    /// memory with it on, else to settings (app-wide).
+    fn move_column(&mut self, moved: Col, target: Col, cx: &mut Context<Self>) {
+        let mut layout = self.column_layout();
+        let order = crate::prefs::reordered(layout.order, moved, target);
+        if order == layout.order {
+            return;
+        }
+        if self.sizes_folder_columns() {
+            log::info!("folder column order: {order:?}");
+            layout.order = order;
+            self.set_folder_columns(layout, cx);
             return;
         }
         log::info!("column order: {order:?}");
         crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
             store.update(|st| st.column_order = crate::prefs::order_keys(&order), cx);
+        });
+    }
+
+    /// The header menu's switch for `col`: show or hide it in the folder shown with the memory
+    /// on, else in every folder (the same switch as Settings).
+    pub(super) fn toggle_column(&mut self, col: Col, cx: &mut Context<Self>) {
+        if self.sizes_folder_columns() {
+            if Col::MOVABLE.contains(&col) {
+                let mut layout = self.column_layout();
+                layout.set_shown(col, !layout.shows(col));
+                self.set_folder_columns(layout, cx);
+            }
+            return;
+        }
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(
+                |st| {
+                    if let Some(on) = col.setting(st) {
+                        *on = !*on;
+                    }
+                },
+                cx,
+            );
+        });
+    }
+
+    /// The header menu's "Reset column order": in the folder shown with the memory on, else in
+    /// every folder.
+    pub(super) fn reset_column_order(&mut self, cx: &mut Context<Self>) {
+        if self.sizes_folder_columns() {
+            let mut layout = self.column_layout();
+            if layout.order != Col::MOVABLE {
+                layout.order = Col::MOVABLE;
+                self.set_folder_columns(layout, cx);
+            }
+            return;
+        }
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(|st| st.column_order.clear(), cx);
         });
     }
 
@@ -762,7 +811,10 @@ impl Explorer {
     /// Before each render: with the Link target column on, read the targets of links in a new or
     /// changed listing on a background thread.
     pub(super) fn sync_link_targets(&mut self) {
-        if !Col::LinkTarget.shown() || self.view_mode != ViewMode::Details || self.search.mode {
+        if !self.col_shown(Col::LinkTarget)
+            || self.view_mode != ViewMode::Details
+            || self.search.mode
+        {
             return;
         }
         let Some(model) = &self.model else { return };
@@ -829,7 +881,7 @@ impl Explorer {
     /// The Link target column's text for `entry`, which a screen reader reads with its row as it
     /// reads the other columns: the target once read, while the column is shown.
     pub(super) fn link_target_text(&self, entry: &Entry) -> Option<SharedString> {
-        if !Col::LinkTarget.shown()
+        if !self.col_shown(Col::LinkTarget)
             || self.view_mode != ViewMode::Details
             || self.search.mode
             || !entry.is_link()
@@ -869,14 +921,13 @@ impl Explorer {
 
 /// Which edge of `target` the drop line goes on for `moved`: `Some(true)` right, `Some(false)`
 /// left, `None` when dropping it on itself.
-fn drop_side(moved: Col, target: Col) -> Option<bool> {
+fn drop_side(order: &[Col], moved: Col, target: Col) -> Option<bool> {
     if moved == target {
         return None;
     }
     if target == Col::Name {
         return Some(true);
     }
-    let order = crate::prefs::order();
     let at = |c: Col| order.iter().position(|o| *o == c);
     Some(at(moved) < at(target))
 }

@@ -1,6 +1,6 @@
 //! Per-folder view memory, like Windows File Explorer: the view mode, icon size, sort and Details
-//! column widths the user picked in a folder come back whenever that folder is opened again, in any
-//! tab and after a restart.
+//! columns (which show, their order and widths) the user picked in a folder come back whenever that
+//! folder is opened again, in any tab and after a restart.
 //!
 //! Stored in its own file, `%APPDATA%\Arke\folder_views.json`, next to `settings.json` rather than
 //! inside it:
@@ -51,6 +51,86 @@ pub(crate) struct FolderView {
     /// Details columns sized in this folder; the others follow the widths shared by every folder
     /// (`column_widths` in `settings.json`).
     pub(crate) widths: ColWidths,
+    /// Which Details columns show and their order, as picked in this folder (`None`: the ones
+    /// shared by every folder, from Settings).
+    pub(crate) columns: Option<ColLayout>,
+}
+
+/// The Details columns after Name as picked in one folder: their order and which of them show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ColLayout {
+    /// Left to right, shown or not (as `prefs::order`).
+    pub(crate) order: [Col; Col::MOVABLE.len()],
+    /// One bit per shown column (`1 << col as usize`).
+    shown: u16,
+}
+
+impl ColLayout {
+    /// The columns as Settings has them for every folder.
+    pub(crate) fn shared() -> Self {
+        let mut out = Self {
+            order: crate::prefs::order(),
+            shown: 0,
+        };
+        for col in Col::MOVABLE {
+            out.set_shown(col, col.shown());
+        }
+        out
+    }
+
+    /// Whether `col` shows (Name always does; Location only in search results, never here).
+    pub(crate) const fn shows(self, col: Col) -> bool {
+        match col {
+            Col::Name => true,
+            Col::Location => false,
+            _ => self.shown & (1 << col as usize) != 0,
+        }
+    }
+
+    pub(crate) const fn set_shown(&mut self, col: Col, on: bool) {
+        let bit = 1 << col as usize;
+        if on {
+            self.shown |= bit;
+        } else {
+            self.shown &= !bit;
+        }
+    }
+
+    /// As stored: the order and the shown columns by their `settings.json` key.
+    fn to_stored(self) -> StoredColumns {
+        StoredColumns {
+            order: crate::prefs::order_keys(&self.order),
+            shown: self
+                .order
+                .into_iter()
+                .filter(|&col| self.shows(col))
+                .map(|col| col.key().to_owned())
+                .collect(),
+        }
+    }
+
+    /// From the file: the order read as `column_order` in Settings is (unknown columns dropped,
+    /// missing ones at their default place); unknown shown columns are dropped.
+    fn from_stored(stored: &StoredColumns) -> Self {
+        let mut out = Self {
+            order: crate::prefs::parse_order(&stored.order),
+            shown: 0,
+        };
+        for col in stored.shown.iter().filter_map(|k| Col::from_key(k)) {
+            if Col::MOVABLE.contains(&col) {
+                out.set_shown(col, true);
+            }
+        }
+        out
+    }
+}
+
+/// [`ColLayout`] as stored.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+struct StoredColumns {
+    order: Vec<String>,
+    shown: Vec<String>,
 }
 
 /// Details column widths sized by hand in one folder, in pixels. A column not sized there has
@@ -178,6 +258,14 @@ struct StoredFolder {
         deserialize_with = "lenient_widths"
     )]
     column_widths: BTreeMap<String, u16>,
+    /// Which Details columns show and their order, picked in this folder; left out when they are
+    /// the shared ones. Missing in older files; older Arke ignores it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_columns"
+    )]
+    columns: Option<StoredColumns>,
 }
 
 /// A further sort key as stored.
@@ -242,6 +330,14 @@ fn lenient_widths<'de, D: serde::Deserializer<'de>>(
             })
             .collect()
     }))
+}
+
+/// Columns that can't be read (a hand edit) are the shared ones rather than dropping the folder.
+fn lenient_columns<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<StoredColumns>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok())
 }
 
 /// The file: most recently used folder first.
@@ -367,6 +463,7 @@ impl FolderViews {
                         .map(|k| StoredKey::from_key(*k))
                         .collect(),
                     column_widths: s.view.widths.to_stored(),
+                    columns: s.view.columns.map(ColLayout::to_stored),
                 })
                 .collect(),
         }
@@ -386,6 +483,7 @@ impl FolderViews {
                     ascending: !folder.descending,
                     then: then_keys(folder.sort_by.column(), &folder.then_by),
                     widths: ColWidths::from_stored(&folder.column_widths),
+                    columns: folder.columns.as_ref().map(ColLayout::from_stored),
                 },
             );
         }
@@ -629,6 +727,7 @@ mod tests {
             ascending,
             then: [None; MAX_SORT_KEYS - 1],
             widths: ColWidths::NONE,
+            columns: None,
         }
     }
 
@@ -909,6 +1008,69 @@ mod tests {
         );
         for col in [Col::Size, Col::Modified, Col::Extension, Col::Name] {
             assert_eq!(odd.get(col), None, "{col:?}");
+        }
+    }
+
+    /// The columns picked in a folder round-trip by key; a folder on the shared columns writes no
+    /// `columns`, and odd entries (unknown or repeated columns, a list missing some, not an object)
+    /// don't cost the folder.
+    #[test]
+    fn column_layout_round_trips_and_old_files_have_none() {
+        let mut layout = ColLayout {
+            order: [
+                Col::Size,
+                Col::Modified,
+                Col::Created,
+                Col::Type,
+                Col::Extension,
+                Col::Attributes,
+                Col::LinkTarget,
+                Col::Dimensions,
+            ],
+            shown: 0,
+        };
+        layout.set_shown(Col::Size, true);
+        layout.set_shown(Col::Dimensions, true);
+        assert!(layout.shows(Col::Name));
+        assert!(layout.shows(Col::Dimensions));
+        assert!(!layout.shows(Col::Type));
+        let laid_out = FolderView {
+            columns: Some(layout),
+            ..fv(ViewMode::Details, SortColumn::Name, true)
+        };
+        let mut views = FolderViews::default();
+        views.insert(Path::new(r"C:\laid"), laid_out);
+        views.insert(Path::new(r"C:\plain"), icons());
+        let text = serde_json::to_string(&views.to_file()).unwrap();
+        assert_eq!(text.matches(r#""columns""#).count(), 1, "{text}");
+        assert!(
+            text.contains(r#""shown":["size","dimensions"]"#),
+            "in order: {text}"
+        );
+        let path = Path::new("folder_views.json");
+        let mut back = FolderViews::from_folders(parse(text.as_bytes(), path).unwrap(), 9);
+        assert_eq!(back.get(Path::new(r"C:\laid")), Some(laid_out));
+        assert_eq!(back.get(Path::new(r"C:\plain")), Some(icons()));
+
+        let odd = br#"{"version": 1, "folders": [
+            {"path": "C:\\old", "view": "details", "sort_by": "name"},
+            {"path": "C:\\odd", "view": "details", "sort_by": "name", "columns":
+                {"order": ["type", "rating", "type"], "shown": ["type", "name", "rating"]}},
+            {"path": "C:\\junk", "view": "details", "sort_by": "name", "columns": [1, 2]}
+        ]}"#;
+        let mut views = FolderViews::from_folders(parse(odd, path).unwrap(), 9);
+        assert_eq!(views.len(), 3);
+        assert_eq!(views.get(Path::new(r"C:\old")).unwrap().columns, None);
+        assert_eq!(views.get(Path::new(r"C:\junk")).unwrap().columns, None);
+        let odd = views.get(Path::new(r"C:\odd")).unwrap().columns.unwrap();
+        assert_eq!(odd.order[0], Col::Type, "the known column first");
+        assert_eq!(
+            odd.order.iter().filter(|&&c| c == Col::Type).count(),
+            1,
+            "once"
+        );
+        for col in Col::MOVABLE {
+            assert_eq!(odd.shows(col), col == Col::Type, "{col:?}");
         }
     }
 

@@ -2,13 +2,16 @@
 //!
 //! Rules, with "Remember view for each folder" on:
 //! - Opening a folder (new tab, back/forward, path bar, sidebar, double-click) shows its remembered
-//!   view, icon size, sort and Details column widths, or the Settings defaults when it has none.
+//!   view, icon size, sort and Details columns, or the Settings defaults when it has none.
 //!   Refreshing changes nothing.
-//! - Picking a view or sort, or sizing a Details column, records it for the folder shown. Leaving a
-//!   folder records nothing.
+//! - Picking a view or sort, or sizing, showing, hiding or moving a Details column, records it for
+//!   the folder shown. Leaving a folder records nothing.
 //! - Column widths are kept per column: one not sized in the folder follows the widths shared by
 //!   every folder (`column_widths` in Settings), which sizing a column with the memory on leaves
 //!   alone.
+//! - Which columns show and their order are kept together: a folder where none was shown, hidden or
+//!   moved follows the ones shared by every folder (Settings), which the header menu and dragging a
+//!   header with the memory on leave alone.
 //! - Search results neither record nor apply: they aren't a folder.
 //! - Columns view is a way of browsing: moving to the parent, a subfolder or a sibling (what the
 //!   columns themselves do) keeps the columns and the sort instead of switching per folder.
@@ -19,8 +22,8 @@
 //!   defaults.
 //!
 //! With it off, a tab keeps its own view and sort and follows the defaults until changed, as
-//! before; nothing is recorded or applied, and column widths are the shared ones, sized for every
-//! folder at once.
+//! before; nothing is recorded or applied, and the columns (widths, which show, their order) are
+//! the shared ones, changed for every folder at once.
 
 use std::path::Path;
 
@@ -28,7 +31,7 @@ use arke_core::{NavKind, SortColumn, SortSpec};
 use gpui::{Context, Entity, Pixels};
 
 use super::{Explorer, IconSize, ViewMode};
-use crate::folder_views::{ColWidths, FolderView, FolderViewStore, folder_key};
+use crate::folder_views::{ColLayout, ColWidths, FolderView, FolderViewStore, folder_key};
 use crate::prefs::Col;
 use crate::shell::{KnownFolder, PlaceKind};
 
@@ -40,6 +43,7 @@ struct Before {
     view: ViewMode,
     icons: IconSize,
     widths: ColWidths,
+    columns: Option<ColLayout>,
     applied: bool,
     downloads: bool,
 }
@@ -87,6 +91,9 @@ pub(super) struct State {
     defaults: Defaults,
     /// The Details column widths sized in the folder shown (none: the shared widths)
     widths: ColWidths,
+    /// The Details columns shown and their order, as picked in the folder shown (`None`: the
+    /// shared ones)
+    columns: Option<ColLayout>,
 }
 
 /// The Settings defaults of a folder's view: sort, view, and the size icons come in.
@@ -102,6 +109,7 @@ impl State {
             loaded: store.loaded(),
             defaults,
             widths: ColWidths::NONE,
+            columns: None,
         }
     }
 
@@ -156,6 +164,7 @@ impl Explorer {
                 view: self.view_mode,
                 icons: self.icons.size,
                 widths: self.folder_view.widths,
+                columns: self.folder_view.columns,
                 applied: self.folder_view.applied,
                 downloads: self.folder_view.downloads,
             });
@@ -178,6 +187,7 @@ impl Explorer {
         self.folder_view.applied = remembered.is_some();
         self.folder_view.downloads = remembered.is_none() && self.is_downloads(target);
         self.folder_view.widths = remembered.map_or(ColWidths::NONE, |v| v.widths);
+        self.folder_view.columns = remembered.and_then(|v| v.columns);
         // Only the field: the listing about to be requested comes sorted this way, and the folder
         // being left shouldn't be re-sorted for the moment it stays on screen.
         self.sort = sort;
@@ -243,6 +253,7 @@ impl Explorer {
             self.folder_view.applied = before.applied;
             self.folder_view.downloads = before.downloads;
             self.folder_view.widths = before.widths;
+            self.folder_view.columns = before.columns;
             self.sort = before.sort;
             self.set_icon_size(before.icons);
             self.set_view_mode(before.view, cx);
@@ -270,6 +281,33 @@ impl Explorer {
         self.folder_view.widths.set(col, width);
     }
 
+    /// The Details columns after Name, as the folder shown has them: its own when some were shown,
+    /// hidden or moved there, otherwise (and in search results) the shared ones.
+    pub(super) fn column_layout(&self) -> ColLayout {
+        self.folder_columns().unwrap_or_else(ColLayout::shared)
+    }
+
+    /// Whether `col` shows in the Details view of the folder shown (see [`Self::column_layout`]).
+    pub(super) fn col_shown(&self, col: Col) -> bool {
+        self.folder_columns()
+            .map_or_else(|| col.shown(), |layout| layout.shows(col))
+    }
+
+    fn folder_columns(&self) -> Option<ColLayout> {
+        if self.sizes_folder_columns() {
+            self.folder_view.columns
+        } else {
+            None
+        }
+    }
+
+    /// Show `layout` in the folder shown and remember it there.
+    pub(super) fn set_folder_columns(&mut self, layout: ColLayout, cx: &mut Context<Self>) {
+        self.folder_view.columns = Some(layout);
+        self.remember_folder_view(cx);
+        cx.notify();
+    }
+
     /// The user picked a view or sort: remember it for the folder shown.
     pub(super) fn remember_folder_view(&mut self, cx: &mut Context<Self>) {
         if !self.folder_view.enabled || self.search.mode {
@@ -293,6 +331,7 @@ impl Explorer {
             ascending: self.sort.ascending,
             then: self.sort.then,
             widths: self.folder_view.widths,
+            columns: self.folder_view.columns,
         };
         FolderViewStore::global(cx).update(cx, |s, cx| s.record(&path, view, cx));
     }
@@ -305,8 +344,9 @@ impl Explorer {
             // Off: back to a view of the tab's own, nothing is "remembered" anymore
             self.folder_view.applied &= enabled;
             self.folder_view.downloads &= enabled;
-            // Columns go back to the shared widths (on: the folder's come with the next one opened)
+            // Columns go back to the shared ones (on: the folder's come with the next one opened)
             self.folder_view.widths = ColWidths::NONE;
+            self.folder_view.columns = None;
         }
         match (self.folder_view.enabled, self.folder_view.applied) {
             (false, _) => DefaultsPolicy::FollowUnchanged,
@@ -331,6 +371,7 @@ impl Explorer {
             if self.folder_view.applied {
                 self.folder_view.applied = false;
                 self.folder_view.widths = ColWidths::NONE;
+                self.folder_view.columns = None;
                 let here = self.display_path().map(Path::to_path_buf);
                 let (sort, view) = here.as_deref().map_or(
                     (self.folder_view.defaults.0, self.folder_view.defaults.1),
@@ -353,6 +394,7 @@ impl Explorer {
                     self.folder_view.applied = true;
                     self.folder_view.downloads = false;
                     self.folder_view.widths = view.widths;
+                    self.folder_view.columns = view.columns;
                     let sort = self.spec_of(view);
                     self.show_view(sort, view.view, view.icons, cx);
                 } else {

@@ -131,14 +131,15 @@ fn shift_click_adds_sort_keys(cx: &mut TestAppContext) {
     assert_eq!(view.update(cx, |v, _| v.sort.key_count()), 1);
 }
 
-/// Dragging a header onto another moves it there, saved in settings.
+/// Dragging a header onto another moves it there, saved in settings (with "Remember view for
+/// each folder" off; on: `columns_shown_and_their_order_are_remembered_per_folder`).
 #[gpui::test]
 fn dragging_a_header_reorders_columns(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\r", vec![file("a.txt", 1)]);
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\r");
     wait_until(cx, &view, "load", loaded(r"C:\r"));
-    apply_prefs(cx);
+    change_settings(cx, |st| st.remember_folder_views = false);
     assert_eq!(
         header_read(cx),
         header_names(&[Col::Name, Col::Modified, Col::Type, Col::Size])
@@ -175,7 +176,8 @@ fn dragging_a_header_reorders_columns(cx: &mut TestAppContext) {
 }
 
 /// The header's right-click menu lists every optional column, checked when shown, and switches
-/// the same settings as the Settings page.
+/// the same settings as the Settings page (with "Remember view for each folder" off; on:
+/// `columns_shown_and_their_order_are_remembered_per_folder`).
 #[gpui::test]
 fn header_menu_toggles_columns(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -185,7 +187,7 @@ fn header_menu_toggles_columns(cx: &mut TestAppContext) {
     );
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\h");
     wait_until(cx, &view, "load", loaded(r"C:\h"));
-    apply_prefs(cx);
+    change_settings(cx, |st| st.remember_folder_views = false);
     cx.update(|window, cx| {
         view.update(cx, |v, cx| {
             v.open_header_menu(point(px(300.), px(60.)), window, cx);
@@ -378,6 +380,114 @@ fn column_widths_are_remembered_per_folder(cx: &mut TestAppContext) {
     assert_eq!(remembered(cx, r"C:\a", Col::Size), None);
     go(&view, cx, r"C:\b");
     assert_eq!(width(&view, cx, Col::Size), Some(shared + px(20.)));
+}
+
+/// With "Remember view for each folder" on (the default), showing, hiding or moving a column in a
+/// folder does it there and nowhere else: the folder's memory holds the columns, the Settings
+/// switches and order stay as they were, and other folders show those (new ones included, which a
+/// folder with its own columns doesn't follow). Resetting the folder views puts the shared columns
+/// back; with the memory off, the header menu switches them for every folder again.
+#[gpui::test]
+fn columns_shown_and_their_order_are_remembered_per_folder(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\a", vec![file("a.txt", 1)]);
+    fs.insert_dir(r"C:\b", vec![file("b.txt", 2)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\a");
+    wait_until(cx, &view, "load a", loaded(r"C:\a"));
+    cx.simulate_resize(gpui::size(px(1600.), px(800.)));
+    apply_prefs(cx);
+    let go = |view: &Entity<Explorer>, cx: &mut VisualTestContext, path: &'static str| {
+        view.update(cx, |v, cx| {
+            v.navigate(PathBuf::from(path), NavKind::New, cx);
+        });
+        wait_until(cx, view, path, loaded(path));
+    };
+    let remembered = |cx: &mut VisualTestContext, path: &str| {
+        cx.update(|_, cx| {
+            FolderViewStore::global(cx)
+                .read(cx)
+                .peek(Path::new(path))
+                .and_then(|v| v.columns)
+        })
+    };
+    let settings = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.clone())
+    };
+    let shared = header_names(&[Col::Name, Col::Modified, Col::Type, Col::Size]);
+    assert_eq!(header_read(cx), shared);
+
+    run_command(&view, cx, MenuCommand::ToggleColumn(Col::Attributes));
+    run_command(&view, cx, MenuCommand::ToggleColumn(Col::Type));
+    assert_eq!(
+        header_read(cx),
+        header_names(&[Col::Name, Col::Modified, Col::Attributes, Col::Size])
+    );
+    let from = header_x(&view, cx, Col::Size);
+    let to = header_x(&view, cx, Col::Modified);
+    cx.simulate_mouse_down(point(from.0, from.1), MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(
+        point(from.0 - px(20.), from.1),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    cx.simulate_mouse_move(point(to.0, to.1), MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(point(to.0, to.1), MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    let own = header_names(&[Col::Name, Col::Size, Col::Modified, Col::Attributes]);
+    assert_eq!(header_read(cx), own);
+    let layout = remembered(cx, r"C:\a").expect("remembered for the folder");
+    assert_eq!(layout.order[0], Col::Size);
+    assert!(layout.shows(Col::Attributes) && !layout.shows(Col::Type));
+    let st = settings(cx);
+    assert!(!st.show_attributes && st.show_type, "the switches stay");
+    assert!(
+        st.column_order.is_empty(),
+        "the order stays: {:?}",
+        st.column_order
+    );
+
+    // Another folder shows the shared columns; back in the first, its own come back.
+    go(&view, cx, r"C:\b");
+    assert_eq!(header_read(cx), shared);
+    assert_eq!(remembered(cx, r"C:\b"), None);
+    go(&view, cx, r"C:\a");
+    assert_eq!(header_read(cx), own);
+
+    // A column switched on in Settings shows in folders on the shared columns only.
+    change_settings(cx, |st| st.show_extension = true);
+    assert_eq!(header_read(cx), own);
+    go(&view, cx, r"C:\b");
+    assert_eq!(
+        header_read(cx),
+        header_names(&[
+            Col::Name,
+            Col::Modified,
+            Col::Type,
+            Col::Extension,
+            Col::Size
+        ])
+    );
+    go(&view, cx, r"C:\a");
+
+    // Reset folder views: the shared columns again.
+    cx.update(|_, cx| FolderViewStore::global(cx).update(cx, FolderViewStore::clear));
+    cx.run_until_parked();
+    assert_eq!(
+        header_read(cx),
+        header_names(&[
+            Col::Name,
+            Col::Modified,
+            Col::Type,
+            Col::Extension,
+            Col::Size
+        ])
+    );
+
+    // Memory off: the header menu switches a column for every folder, and nothing is remembered.
+    change_settings(cx, |st| st.remember_folder_views = false);
+    run_command(&view, cx, MenuCommand::ToggleColumn(Col::Attributes));
+    assert!(settings(cx).show_attributes);
+    assert_eq!(remembered(cx, r"C:\a"), None);
 }
 
 /// Double-clicking a divider fits the column to what the rows on screen show in it.

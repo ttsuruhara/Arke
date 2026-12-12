@@ -468,10 +468,10 @@ impl Explorer {
                 // Search results always show modified and size.
                 let on = match col {
                     crate::prefs::Col::Modified | crate::prefs::Col::Size => {
-                        col.shown() || self.search.mode
+                        self.col_shown(col) || self.search.mode
                     }
-                    crate::prefs::Col::Created => col.shown() && !self.search.mode,
-                    _ => col.shown(),
+                    crate::prefs::Col::Created => self.col_shown(col) && !self.search.mode,
+                    _ => self.col_shown(col),
                 };
                 // The folder's own widths, the shared ones in search results.
                 on.then(|| self.col_width(col))

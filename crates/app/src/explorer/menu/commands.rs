@@ -270,23 +270,8 @@ impl Explorer {
                     });
                 }
             }
-            C::ToggleColumn(col) => {
-                SettingsStore::global(cx).update(cx, |store, cx| {
-                    store.update(
-                        |st| {
-                            if let Some(on) = col.setting(st) {
-                                *on = !*on;
-                            }
-                        },
-                        cx,
-                    );
-                });
-            }
-            C::ResetColumnOrder => {
-                SettingsStore::global(cx).update(cx, |store, cx| {
-                    store.update(|st| st.column_order.clear(), cx);
-                });
-            }
+            C::ToggleColumn(col) => self.toggle_column(col, cx),
+            C::ResetColumnOrder => self.reset_column_order(cx),
             C::ImportSettings => {
                 if let Some((path, false)) = targets.first().cloned() {
                     cx.emit(ExplorerEvent::ImportSettings(path));
