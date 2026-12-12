@@ -1,0 +1,20 @@
+# CLAUDE.md
+
+このリポジトリは [Koimsurai/Arke](https://github.com/Koimsurai/Arke) の個人用フォークです。
+README.md は本家のものではなく、フォーク用に書き直したものです。
+
+## README の「本家との違い」を更新する
+
+機能の追加・修正・リポジトリ(CI、ワークフロー、スクリプトなど)の変更をしたら、同じコミット
+(少なくとも同じ push)で README.md の「本家との違い」にある該当する表へ1行足してください。
+
+- 表は「機能」「修正」「リポジトリ」の3つ。変更の種類に合うものに入れる
+- 行は `| 日付 | 変更 |`。日付は日本時間(JST)の `YYYY-MM-DD`
+- 文体は既存の行に合わせる。利用者から見て何が変わるかを、日本語の平叙文で書く
+- 既に行がある変更を直したときは、新しい行を足さずにその行を書き直してよい
+- 本家の取り込み([tools/merge-upstream.ps1](tools/merge-upstream.ps1))だけの変更では行を足さない
+
+## その他の規約
+
+コードの規約は [CONTRIBUTING.md](CONTRIBUTING.md)、構成は
+[docs/architecture.md](docs/architecture.md) を参照してください(どちらも本家のまま)。

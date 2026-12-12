@@ -1,12 +1,12 @@
 #!/usr/bin/env pwsh
 <#
 .SYNOPSIS
-    本家(upstream)の最新の正式リリースを現在のブランチへマージする。フォーク用の README を保ち、翻訳版の README は取り込まない。
+    本家(upstream)の最新の正式リリースを現在のブランチへマージする。フォーク用の README と CLAUDE.md を保ち、翻訳版の README は取り込まない。
 
 .DESCRIPTION
     1. upstream をタグごと取得し、-Ref をコミットせずにマージする。-Ref を省くと、本家の main に
        含まれる最新の正式リリースのタグ(vX.Y.Z。-rc.1 などのプレリリースは除く)を使う
-    2. README.md はこのブランチの版に戻す(本家の変更は取り込まない)
+    2. README.md と CLAUDE.md はこのブランチの版に戻す(本家の変更は取り込まない)
     3. ルートの翻訳版 README(README.*.md)は、本家で更新されても新しく足されても削除する
     4. ほかに競合が無ければマージをコミットする。残っていれば一覧を出して止める
        (解消して git commit するか、git merge --abort で取り消す)
@@ -35,7 +35,8 @@ $ErrorActionPreference = 'Stop'
 
 # ルートの翻訳版 README。README.md 自体には当たらない
 $TranslatedReadmes = ':(glob)README.*.md'
-$ForkReadme = 'README.md'
+# フォーク用に書いたファイル。マージではこのブランチの版を保つ
+$ForkFiles = @('README.md', 'CLAUDE.md')
 # 本家の正式リリースのタグ。v0.13.0-rc.1 のようなプレリリースには当たらない
 $ReleaseTagPattern = '^v\d+\.\d+\.\d+$'
 $UpstreamMain = 'upstream/main'
@@ -81,8 +82,8 @@ function Get-LatestReleaseTag {
     $latest
 }
 
-function Restore-ForkReadme {
-    Invoke-Git checkout HEAD -- $ForkReadme | Out-Null
+function Restore-ForkFiles {
+    Invoke-Git checkout HEAD -- @ForkFiles | Out-Null
 }
 
 Set-Location (Invoke-Git rev-parse --show-toplevel)
@@ -110,13 +111,13 @@ if (-not (Test-Path (Join-Path (Invoke-Git rev-parse --git-dir) 'MERGE_HEAD'))) 
     throw "git merge $Ref を始められませんでした(終了コード $mergeExit)"
 }
 
-Restore-ForkReadme
+Restore-ForkFiles
 Remove-TranslatedReadmes
 
 # 関数の戻り値は空だと $null になるため、配列に包んで数える
 $conflicts = @(Get-UnmergedPaths)
 if ($conflicts.Count -gt 0) {
-    Write-Warning "README 以外で競合しています。解消して git commit するか、git merge --abort で取り消してください:"
+    Write-Warning "README と CLAUDE.md 以外で競合しています。解消して git commit するか、git merge --abort で取り消してください:"
     $conflicts | ForEach-Object { Write-Warning "  $_" }
     exit 1
 }

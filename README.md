@@ -40,6 +40,7 @@ Arke そのものの説明・機能・ダウンロード・FAQ は本家の
 | 2026-12-12 | CI(`ci.yml`)の毎日の定期実行を止めた。push・PR・手動実行では動く |
 | 2026-12-12 | この README をフォーク用に差し替え、翻訳版の README を削除した |
 | 2026-12-12 | 本家の正式リリースを取り込むスクリプト [tools/merge-upstream.ps1](tools/merge-upstream.ps1) を追加した |
+| 2026-12-12 | [CLAUDE.md](CLAUDE.md) を追加した。変更したら同じコミットでこの表に1行足す、というルールを書いている。本家の取り込みでは README と同じくフォークの版を保つ |
 | 2026-12-12 | 個人ビルド用のワークフロー [personal-build.yml](.github/workflows/personal-build.yml) を追加した。Actions から手動で実行すると `arke.exe` とその SHA-256 をビルドし、Releases に pre-release(タグ `personal-日付-コミット`)として置く。タグは `v*` ではないので、本家のリリース用ワークフローは動かない |
 
 ## 本家の取り込み
@@ -52,7 +53,7 @@ pwsh tools/merge-upstream.ps1
 マージします。`-rc.1` などのプレリリースや開発中の `main` は、`-Ref v0.13.0-rc.1` や
 `-Ref upstream/main` と明示したときだけ取り込みます。
 
-マージでは、この README はフォークの版を残し、翻訳版の README は取り込まずに削除します。
+マージでは、この README と CLAUDE.md はフォークの版を残し、翻訳版の README は取り込まずに削除します。
 それ以外で競合したときは、マージを途中で止めて知らせます。
 
 ## ソースからのビルド
