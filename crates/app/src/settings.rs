@@ -30,7 +30,7 @@ pub(crate) const RESTORED_WINDOWS_MAX: usize = 20;
 /// Number of recent folders to remember.
 pub(crate) const RECENT_MAX: usize = 50;
 /// Max favorite tiles; further pins go to the list below.
-pub(crate) const FAVORITES_MAX: usize = 12;
+pub(crate) const FAVORITES_MAX: usize = 24;
 
 /// Where a pin ended up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
