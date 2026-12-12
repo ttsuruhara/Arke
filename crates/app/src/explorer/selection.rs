@@ -250,13 +250,19 @@ impl Explorer {
     }
 
     /// Split panes are half width, so outside compact density their rows are tighter than the
-    /// density's.
+    /// density's. A Details list with larger text (Settings, Appearance) has taller rows to match;
+    /// smaller text keeps the density's height.
     pub(crate) fn row_height(&self) -> Pixels {
-        match self.display.density {
+        let row = match self.display.density {
             Density::Compact => theme::h_row_compact(),
             _ if self.pane.split => theme::h_row_tight(),
             Density::Standard => theme::h_row(),
             Density::Comfortable => theme::h_row_comfortable(),
+        };
+        if self.details_text() && theme::details_text_pct() > 100 {
+            row * (theme::details_text_pct() as f32 / 100.)
+        } else {
+            row
         }
     }
 

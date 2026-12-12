@@ -647,6 +647,18 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["zoom", "size"])
     .holds(plain!(ui_scale, |s| Cow::Owned(format!("{}%", s.ui_scale)))),
     Row::new(
+        (P::Appearance, G::Type, 25),
+        "details-text-scale",
+        "settings.details_text_scale",
+        appearance::details_text_scale,
+    )
+    .sub()
+    .words(&["font size", "text size", "zoom"])
+    .holds(plain!(details_text_scale, |s| Cow::Owned(format!(
+        "{}%",
+        s.details_text_scale
+    )))),
+    Row::new(
         (P::Appearance, G::Type, 30),
         "density",
         "settings.list_density",

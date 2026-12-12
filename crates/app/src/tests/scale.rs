@@ -67,6 +67,71 @@ fn changing_the_interface_scale_applies_live(cx: &mut TestAppContext) {
     assert_eq!(theme::scale_pct(), 80);
 }
 
+/// The Details text size multiplies only the Details sizes, on top of the interface scale; 100%
+/// leaves them as the interface's and out-of-range values are clamped.
+#[test]
+fn details_text_size_scales_only_the_details_sizes() {
+    assert!(!theme::set_details_text(100), "100% is already the default");
+    assert_eq!(theme::details_fs_12(), theme::fs_12());
+    assert_eq!(theme::details_fs_14(), theme::fs_14());
+    assert!(theme::set_details_text(150));
+    assert_eq!(theme::details_fs_12(), px(18.));
+    assert_eq!(theme::details_fs_14(), px(21.));
+    assert_eq!(
+        theme::fs_12(),
+        px(12.),
+        "the rest of the window keeps its size"
+    );
+    theme::set_scale(150);
+    assert_eq!(theme::details_fs_12(), px(27.));
+    theme::set_details_text(1000);
+    assert_eq!(theme::details_text_pct(), 150);
+    theme::set_details_text(1);
+    assert_eq!(theme::details_text_pct(), 80);
+}
+
+/// The Details text size is saved, and old files without it load at 100%.
+#[test]
+fn details_text_size_persists() {
+    let s = Settings {
+        details_text_scale: 125,
+        ..Settings::default()
+    };
+    let json = serde_json::to_string(&s).unwrap();
+    let back: Settings = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.details_text_scale, 125);
+    let old: Settings = serde_json::from_str(r#"{"ui_scale":110}"#).unwrap();
+    assert_eq!(old.details_text_scale, 100);
+}
+
+/// A larger Details text size makes the Details rows taller to match and leaves the interface
+/// scale alone; a smaller one keeps the density's row height.
+#[gpui::test]
+fn details_text_size_applies_live_to_details_rows(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\d", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::default(), r"C:\d");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\d"));
+    cx.run_until_parked();
+    let row_before = view.update(cx, |v, _| v.row_height());
+    let set = |cx: &mut VisualTestContext, pct: u32| {
+        cx.update(|_, cx| {
+            SettingsStore::global(cx)
+                .update(cx, |s, cx| s.update(|st| st.details_text_scale = pct, cx));
+        });
+        cx.run_until_parked();
+    };
+    set(cx, 125);
+    assert_eq!(theme::details_text_pct(), 125);
+    assert_eq!(theme::scale_pct(), 100);
+    assert_eq!(view.update(cx, |v, _| v.row_height()), row_before * 1.25);
+    assert_eq!(view.update(cx, |v, _| v.cell_fs()), px(15.));
+    set(cx, 80);
+    assert_eq!(view.update(cx, |v, _| v.row_height()), row_before);
+    assert_eq!(view.update(cx, |v, _| v.cell_fs()), theme::details_fs_12());
+}
+
 /// Dragging the sidebar's right edge resizes it within the limits and saves the
 /// width; a double-click on the edge brings the default back.
 #[gpui::test]

@@ -209,6 +209,21 @@ pub(super) fn ui_scale(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
     )
 }
 
+/// The Details list's text size, a line under the interface's: its rows and column header only,
+/// on top of the interface scale.
+pub(super) fn details_text_scale(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row(
+        t!("settings.details_text_scale"),
+        choice(
+            "details-text-scale",
+            &theme::SCALES.map(|pct| (pct, Cow::Owned(format!("{pct}%")))),
+            p.s.details_text_scale,
+            |st, v: u32| st.details_text_scale = v,
+            p.ui,
+        ),
+    )
+}
+
 /// How tightly the list's rows are packed.
 pub(super) fn density_options() -> [(Density, Cow<'static, str>); 3] {
     [

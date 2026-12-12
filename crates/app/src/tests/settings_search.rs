@@ -198,6 +198,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.background",
                 "settings.font",
                 "settings.ui_scale",
+                "settings.details_text_scale",
                 "settings.list_density",
                 "settings.layout",
             ],

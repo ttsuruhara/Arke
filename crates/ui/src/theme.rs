@@ -143,6 +143,44 @@ pub fn scaled_px(base: f32) -> Pixels {
     px(base * scale_pct() as f32 / 100.)
 }
 
+// --- Details text size ---
+
+/// The Details list's text size in percent (one of [`SCALES`]), on top of the interface scale:
+/// its rows and column header only; the rest of the window keeps its size.
+static DETAILS_TEXT_PCT: AtomicU32 = AtomicU32::new(100);
+
+/// Sets the Details list's text size (percent). Returns whether it changed; every window
+/// repaints.
+pub fn set_details_text(pct: u32) -> bool {
+    let pct = pct.clamp(SCALES[0], SCALES[SCALES.len() - 1]);
+    if DETAILS_TEXT_PCT.swap(pct, Ordering::Relaxed) == pct {
+        return false;
+    }
+    LOOK.fetch_add(1, Ordering::Relaxed);
+    true
+}
+
+/// The Details list's text size, in percent.
+pub fn details_text_pct() -> u32 {
+    DETAILS_TEXT_PCT.load(Ordering::Relaxed)
+}
+
+/// A Details text size in logical pixels at 100%, at the interface scale and the Details text
+/// size. At 100% it is exactly [`scaled_px`].
+pub fn details_px(base: f32) -> Pixels {
+    scaled_px(base * details_text_pct() as f32 / 100.)
+}
+
+/// [`fs_12`] in the Details list: dates, types, sizes and the column header.
+pub fn details_fs_12() -> Pixels {
+    details_px(12.)
+}
+
+/// [`fs_14`] in the Details list: names.
+pub fn details_fs_14() -> Pixels {
+    details_px(14.)
+}
+
 macro_rules! scaled {
     ($name:ident, $base:expr) => {
         #[doc = concat!(stringify!($base), " px at 100%, at the current scale.")]

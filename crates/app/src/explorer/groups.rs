@@ -878,7 +878,7 @@ impl Explorer {
             .child(
                 div()
                     .flex_none()
-                    .text_size(theme::fs_14())
+                    .text_size(self.name_fs())
                     .font_weight(theme::FW_STRONG)
                     .text_color(theme::text())
                     .child(label),
@@ -886,7 +886,7 @@ impl Explorer {
             .child(
                 div()
                     .flex_none()
-                    .text_size(theme::fs_12())
+                    .text_size(self.cell_fs())
                     .text_color(theme::text_subtle())
                     .child(arke_core::format::format_count(count)),
             )

@@ -114,6 +114,30 @@ impl Render for HeaderGhost {
 }
 
 impl Explorer {
+    /// The Details text size (Settings, Appearance) applies: a folder's Details list, its rows
+    /// and column header. Search results, the column view and the grids keep the usual sizes.
+    pub(crate) fn details_text(&self) -> bool {
+        self.view_mode == ViewMode::Details && !self.search.mode
+    }
+
+    /// The size of a Details row's small text (dates, types, attributes…) and of the header.
+    pub(crate) fn cell_fs(&self) -> Pixels {
+        if self.details_text() {
+            theme::details_fs_12()
+        } else {
+            theme::fs_12()
+        }
+    }
+
+    /// The size of a Details row's name (and of the Size column, which draws in it).
+    pub(crate) fn name_fs(&self) -> Pixels {
+        if self.details_text() {
+            theme::details_fs_14()
+        } else {
+            theme::fs_14()
+        }
+    }
+
     /// The Details columns after Name that are switched on, left to right. A split pane is half
     /// as wide: Type gives way there only when the columns don't leave Name its minimum, so a
     /// wide screen's panes show it as the setting says and a narrow one's don't (the other
@@ -304,7 +328,7 @@ impl Explorer {
             .pl(theme::list_inset())
             .mr(theme::s_8())
             .overflow_hidden()
-            .text_size(theme::fs_12())
+            .text_size(self.cell_fs())
             .text_color(theme::text_muted())
             // Moved with the list when it scrolls sideways (see `SideScroll`).
             .child(SideScroll {
@@ -605,7 +629,7 @@ impl Explorer {
         }
         // The header: its label (semibold, as the primary sort key draws it) with room for the
         // sort arrow and the key's place.
-        let mut header = measure(&col.label(), theme::fs_12(), theme::FW_STRONG)
+        let mut header = measure(&col.label(), self.cell_fs(), theme::FW_STRONG)
             + (theme::s_4() + theme::icon_sm()) * 2.;
         if col == Col::Name {
             header += self.name_lead(self.tree_active().then_some(0));
@@ -678,31 +702,29 @@ impl Explorer {
         entry: &Entry,
         text_w: &dyn Fn(&str, Pixels) -> Pixels,
     ) -> Pixels {
+        let (name_fs, cell_fs) = (self.name_fs(), self.cell_fs());
         match col {
-            Col::Name => text_w(&self.shown_name_of(entry), theme::fs_14()),
+            Col::Name => text_w(&self.shown_name_of(entry), name_fs),
             Col::Modified | Col::Created => {
                 let time = if col == Col::Modified {
                     entry.modified
                 } else {
                     entry.created
                 };
-                text_w(
-                    &self.date_text(time, crate::prefs::full_dates()),
-                    theme::fs_12(),
-                )
+                text_w(&self.date_text(time, crate::prefs::full_dates()), cell_fs)
             }
             Col::Size => {
                 let text = super::view::cells::size_text(entry, self.folder_size(&entry.name)).0;
-                text_w(&text, theme::fs_14())
+                text_w(&text, name_fs)
             }
-            Col::Type => text_w(&arke_core::format::type_label(entry), theme::fs_12()),
-            Col::Extension => text_w(&shown_extension(entry), theme::fs_12()),
-            Col::Attributes => text_w(entry.attribute_letters(), theme::fs_12()),
+            Col::Type => text_w(&arke_core::format::type_label(entry), cell_fs),
+            Col::Extension => text_w(&shown_extension(entry), cell_fs),
+            Col::Attributes => text_w(entry.attribute_letters(), cell_fs),
             Col::LinkTarget => match self.details.link_targets.targets.get(&entry.name) {
-                Some(LinkState::Known(target)) => text_w(target, theme::fs_12()),
+                Some(LinkState::Known(target)) => text_w(target, cell_fs),
                 _ => px(0.),
             },
-            Col::Dimensions => text_w(&self.dimensions_text(entry), theme::fs_12()),
+            Col::Dimensions => text_w(&self.dimensions_text(entry), cell_fs),
             // Only search results have it.
             Col::Location => px(0.),
         }
@@ -764,6 +786,7 @@ impl Explorer {
 
     /// A Details row's cells after Name, in the header's order.
     pub(super) fn detail_cells(&self, entry: &Entry) -> Vec<AnyElement> {
+        let fs = self.cell_fs();
         self.detail_columns()
             .map(|col| (col, self.col_width(col)))
             .map(|(col, w)| match col {
@@ -774,35 +797,37 @@ impl Explorer {
                         entry.created
                     };
                     let text = self.date_text(time, crate::prefs::full_dates());
-                    date_cell(text, w).into_any_element()
+                    date_cell(text, w).text_size(fs).into_any_element()
                 }
                 Col::Size => size_cell(entry, self.folder_size(&entry.name), w).into_any_element(),
-                Col::Type => text_cell(col, w, arke_core::format::type_label(entry)),
-                Col::Extension => text_cell(col, w, shown_extension(entry)),
-                Col::Attributes => text_cell(col, w, entry.attribute_letters()),
-                Col::LinkTarget => self.link_target_cell(entry, w),
-                Col::Dimensions => text_cell(col, w, self.dimensions_text(entry)),
+                Col::Type => text_cell(col, (w, fs), arke_core::format::type_label(entry)),
+                Col::Extension => text_cell(col, (w, fs), shown_extension(entry)),
+                Col::Attributes => text_cell(col, (w, fs), entry.attribute_letters()),
+                Col::LinkTarget => self.link_target_cell(entry, (w, fs)),
+                Col::Dimensions => text_cell(col, (w, fs), self.dimensions_text(entry)),
                 // Never listed after Name (Location only exists in search results).
                 Col::Name | Col::Location => div().into_any_element(),
             })
             .collect()
     }
 
-    fn link_target_cell(&self, entry: &Entry, width: Pixels) -> AnyElement {
+    fn link_target_cell(&self, entry: &Entry, (width, fs): (Pixels, Pixels)) -> AnyElement {
         let state = entry
             .is_link()
             .then(|| self.details.link_targets.targets.get(&entry.name))
             .flatten();
         match state {
-            Some(LinkState::Known(target)) => text_cell(Col::LinkTarget, width, target.clone()),
+            Some(LinkState::Known(target)) => {
+                text_cell(Col::LinkTarget, (width, fs), target.clone())
+            }
             Some(LinkState::Reading) => div()
                 .w(width)
                 .flex_none()
-                .text_size(theme::fs_12())
+                .text_size(fs)
                 .text_color(theme::text_subtle())
                 .child("…")
                 .into_any_element(),
-            Some(LinkState::Unreadable) | None => text_cell(Col::LinkTarget, width, ""),
+            Some(LinkState::Unreadable) | None => text_cell(Col::LinkTarget, (width, fs), ""),
         }
     }
 
@@ -984,14 +1009,18 @@ impl DateTexts {
     }
 }
 
-/// Small muted text in a fixed-width column `width` wide.
-fn text_cell(col: Col, width: Pixels, text: impl Into<SharedString>) -> AnyElement {
+/// Small muted text, `size` high, in a fixed-width column `width` wide.
+fn text_cell(
+    col: Col,
+    (width, size): (Pixels, Pixels),
+    text: impl Into<SharedString>,
+) -> AnyElement {
     div()
         .debug_selector(move || format!("cell-{}", col.key()))
         .w(width)
         .flex_none()
         .truncate()
-        .text_size(theme::fs_12())
+        .text_size(size)
         .text_color(theme::text_muted())
         .child(text.into())
         .into_any_element()

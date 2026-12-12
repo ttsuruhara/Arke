@@ -1357,6 +1357,17 @@ settings.ui_scale:
   ru: "Масштаб интерфейса"
   fr: "Échelle de l'interface"
   ko: "인터페이스 배율"
+settings.details_text_scale:
+  en: Text size in Details view
+  zh-TW: 詳細資料檢視的文字大小
+  zh-CN: 详细信息视图的文字大小
+  de: Textgröße in der Detailansicht
+  es: Tamaño del texto en la vista Detalles
+  pt-BR: Tamanho do texto no modo Detalhes
+  ja: 詳細表示の文字サイズ
+  ru: "Размер текста в режиме «Таблица»"
+  fr: "Taille du texte en affichage Détails"
+  ko: "자세히 보기의 글자 크기"
 settings.list_density:
   en: List density
   zh-TW: 清單密度

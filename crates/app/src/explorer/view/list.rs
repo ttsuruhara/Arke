@@ -443,12 +443,23 @@ impl Explorer {
                 self.shown_name_of(entry),
                 true,
                 Some(press),
-                rename_box_h(self.row_height()),
+                self.row_rename_box_h(),
             ))
             .children(super::super::compare::compare_badge(
                 self.compare_mark(&entry.name),
             ))
             .children(cloud_badge(ix, entry, in_cloud, sync))
+    }
+
+    /// The rename box's height in a Details row: [`rename_box_h`], taller with the Details text
+    /// when it is larger (its text is the row's).
+    fn row_rename_box_h(&self) -> Pixels {
+        let row = self.row_height();
+        if self.details_text() {
+            row.min(theme::details_px(24.).max(theme::s_24()))
+        } else {
+            rename_box_h(row)
+        }
     }
 
     /// A row's Name column: checkbox, tree lead, icon and name, as wide as the header's Name
@@ -520,6 +531,10 @@ impl Explorer {
                         self.item_a11y_label(entry)
                     })
                     .map(|row| self.tree_a11y(ix, entry, row, cx))
+                    // Names (and sizes) at the Details text size; the other cells set their own.
+                    .when(!columns && self.details_text(), |d| {
+                        d.text_size(theme::details_fs_14())
+                    })
                     .text_color(if entry.is_hidden() {
                         theme::text_subtle()
                     } else {
