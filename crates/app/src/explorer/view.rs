@@ -473,7 +473,8 @@ impl Explorer {
                     crate::prefs::Col::Created => col.shown() && !self.search.mode,
                     _ => col.shown(),
                 };
-                on.then(|| crate::prefs::width(col))
+                // The folder's own widths, the shared ones in search results.
+                on.then(|| self.col_width(col))
             }),
         };
         // The parent column's width is shared by all panes: never more than this one leaves it.

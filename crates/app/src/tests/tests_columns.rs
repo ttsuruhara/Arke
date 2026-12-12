@@ -267,7 +267,8 @@ fn a_right_edge_divider_sizes_its_own_column(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\w");
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     cx.simulate_resize(gpui::size(px(1600.), px(800.)));
-    apply_prefs(cx);
+    // The widths shared by every folder (per folder: `column_widths_are_remembered_per_folder`)
+    change_settings(cx, |st| st.remember_folder_views = false);
     let before = columns(&view, cx);
     let size = |cols: &[(Col, Pixels, Pixels)]| cols.iter().find(|c| c.0 == Col::Size).copied();
     let (_, size_left, size_w) = size(&before).unwrap();
@@ -307,6 +308,78 @@ fn a_right_edge_divider_sizes_its_own_column(cx: &mut TestAppContext) {
     );
 }
 
+/// With "Remember view for each folder" on (the default), a column sized in a folder keeps that
+/// width there and nowhere else: the folder's memory holds it, the widths shared by every folder
+/// stay as they were, and other folders show those. Resetting the folder views puts the shared
+/// widths back; with the memory off, sizing a column sizes it for every folder again.
+#[gpui::test]
+fn column_widths_are_remembered_per_folder(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\a", vec![file("a.txt", 1), file("b.txt", 2)]);
+    fs.insert_dir(r"C:\b", vec![file("c.txt", 3)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\a");
+    wait_until(cx, &view, "load a", loaded(r"C:\a"));
+    cx.simulate_resize(gpui::size(px(1600.), px(800.)));
+    apply_prefs(cx);
+    let width = |view: &Entity<Explorer>, cx: &mut VisualTestContext, col: Col| {
+        columns(view, cx)
+            .into_iter()
+            .find(|c| c.0 == col)
+            .map(|c| c.2)
+    };
+    let go = |view: &Entity<Explorer>, cx: &mut VisualTestContext, path: &'static str| {
+        view.update(cx, |v, cx| {
+            v.navigate(PathBuf::from(path), NavKind::New, cx);
+        });
+        wait_until(cx, view, path, loaded(path));
+    };
+    let remembered = |cx: &mut VisualTestContext, path: &str, col: Col| {
+        cx.update(|_, cx| {
+            FolderViewStore::global(cx)
+                .read(cx)
+                .peek(Path::new(path))
+                .and_then(|v| v.widths.get(col))
+        })
+    };
+    let shared = width(&view, cx, Col::Size).unwrap();
+    let modified = width(&view, cx, Col::Modified);
+
+    drag_divider(&view, cx, Col::Size, px(40.));
+    assert_eq!(width(&view, cx, Col::Size), Some(shared + px(40.)));
+    assert_eq!(remembered(cx, r"C:\a", Col::Size), Some(shared + px(40.)));
+    assert_eq!(
+        remembered(cx, r"C:\a", Col::Modified),
+        None,
+        "only the one sized"
+    );
+    assert_eq!(saved_width(cx, Col::Size), None, "the shared widths stay");
+    assert_eq!(crate::prefs::width(Col::Size), shared);
+
+    // Another folder shows the shared widths; back in the first, its own come back.
+    go(&view, cx, r"C:\b");
+    assert_eq!(width(&view, cx, Col::Size), Some(shared));
+    assert_eq!(remembered(cx, r"C:\b", Col::Size), None);
+    go(&view, cx, r"C:\a");
+    assert_eq!(width(&view, cx, Col::Size), Some(shared + px(40.)));
+    assert_eq!(width(&view, cx, Col::Modified), modified, "unsized: shared");
+
+    // Reset folder views: the shared widths again.
+    cx.update(|_, cx| FolderViewStore::global(cx).update(cx, FolderViewStore::clear));
+    cx.run_until_parked();
+    assert_eq!(width(&view, cx, Col::Size), Some(shared));
+
+    // Memory off: sizing is for every folder, and nothing is remembered.
+    change_settings(cx, |st| st.remember_folder_views = false);
+    drag_divider(&view, cx, Col::Size, px(20.));
+    assert_eq!(
+        saved_width(cx, Col::Size),
+        Some(f32::from(shared + px(20.)) as u16)
+    );
+    assert_eq!(remembered(cx, r"C:\a", Col::Size), None);
+    go(&view, cx, r"C:\b");
+    assert_eq!(width(&view, cx, Col::Size), Some(shared + px(20.)));
+}
+
 /// Double-clicking a divider fits the column to what the rows on screen show in it.
 #[gpui::test]
 fn double_clicking_a_divider_fits_the_column(cx: &mut TestAppContext) {
@@ -316,7 +389,8 @@ fn double_clicking_a_divider_fits_the_column(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\f");
     wait_until(cx, &view, "load", loaded(r"C:\f"));
     cx.simulate_resize(gpui::size(px(1600.), px(800.)));
-    apply_prefs(cx);
+    // Fitted for every folder, as the widths are shared with the per-folder memory off
+    change_settings(cx, |st| st.remember_folder_views = false);
     let double_click = |view: &Entity<Explorer>, cx: &mut VisualTestContext, col: Col| {
         let (x, y) = divider_x(view, cx, col);
         cx.simulate_click(point(x, y), Modifiers::none());
@@ -396,6 +470,8 @@ fn columns_fit_beside_the_preview_pane(cx: &mut TestAppContext) {
         st.column_widths.set(Col::Created, Some(149));
         st.column_widths.set(Col::Type, Some(149));
         st.column_widths.set(Col::Size, Some(75));
+        // Sized for every folder
+        st.remember_folder_views = false;
     });
     assert_eq!(view.update(cx, |v, _| v.fit_for_test()), (true, 336.));
     let hand_sized = |cx: &mut VisualTestContext| {
@@ -621,7 +697,8 @@ fn widening_a_column_past_the_pane_scrolls_the_columns(cx: &mut TestAppContext) 
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\h");
     cx.simulate_resize(gpui::size(px(900.), px(600.)));
     wait_until(cx, &view, "load", loaded(r"C:\h"));
-    apply_prefs(cx);
+    // Name is sized for every folder, so putting the shared width back fits it again
+    change_settings(cx, |st| st.remember_folder_views = false);
     let scroll_max =
         |cx: &mut VisualTestContext| view.update(cx, |v, _| v.list_scroll_max_for_test().x);
     let scroll_x = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.list_scroll_for_test().x);

@@ -65,6 +65,7 @@ fn view_and_sort_are_remembered_per_folder(cx: &mut TestAppContext) {
             column: SortColumn::Size,
             ascending: false,
             then: [None; 2],
+            widths: crate::folder_views::ColWidths::NONE,
         })
     );
 
@@ -274,6 +275,7 @@ fn oldest_folder_is_forgotten_past_the_cap(cx: &mut TestAppContext) {
         column: SortColumn::Name,
         ascending: true,
         then: [None; 2],
+        widths: crate::folder_views::ColWidths::NONE,
     };
     cx.update(|_, cx| {
         FolderViewStore::global(cx).update(cx, |s, cx| {
@@ -306,6 +308,7 @@ fn folders_match_regardless_of_case_and_trailing_separators(cx: &mut TestAppCont
         column: SortColumn::Type,
         ascending: true,
         then: [None; 2],
+        widths: crate::folder_views::ColWidths::NONE,
     };
     cx.update(|_, cx| {
         FolderViewStore::global(cx)
