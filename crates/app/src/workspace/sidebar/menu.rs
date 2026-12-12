@@ -11,7 +11,7 @@ use gpui::{
 use rust_i18n::t;
 
 use super::tree::place_default_name;
-use super::{SidebarAction, SidebarRow, row};
+use super::{IconAction, SidebarAction, SidebarRow, row};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::{
@@ -52,7 +52,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::OpenInExplorer(_) => Icon::Explorer,
         A::CopyPath(_) => Icon::CopyPath,
         A::Properties(..) => Icon::Info,
-        A::OpenFile(_) => Icon::Open,
+        A::OpenFile(_) | A::FavoriteIcon(IconAction::Pick(_)) => Icon::Open,
         A::RevealFile(_) | A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => {
             Icon::Folder
         }
@@ -87,6 +87,11 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::SetSidebarPeek(_) => Icon::Sidebar,
         A::ToggleFollow(true) => Icon::Check,
         A::Layout(action) => return action.glyph(),
+        A::FavoriteIcon(IconAction::Choose(_)) => Icon::Image,
+        A::FavoriteIcon(IconAction::Back) => Icon::ArrowLeft,
+        // Each of Arke's icons shows itself.
+        A::FavoriteIcon(IconAction::Set(_, icon)) => *icon,
+        A::FavoriteIcon(IconAction::Reset(_)) => Icon::Undo,
         // The saved workspaces under "Save tabs as workspace…" are a list of names, set in under
         // its icon.
         A::ToggleFollow(false)
@@ -113,6 +118,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::MoveToList(_) => "move_list",
         A::MoveToTiles(_) => "move_tiles",
         A::RenamePlace(_) | A::RenameFavorite(_) => "rename",
+        A::FavoriteIcon(IconAction::Choose(_)) => "change_icon",
         A::DisconnectDrive(_) => "disconnect",
         A::EjectDrive(_) => "eject",
         A::FormatDrive(_) => "format",
@@ -161,6 +167,10 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::OpenCommandPalette
         | A::TabsToSide
         | A::Layout(_)
+        // The list of icons: what is picked shows, and the names are the icons' own.
+        | A::FavoriteIcon(
+            IconAction::Back | IconAction::Set(..) | IconAction::Pick(_) | IconAction::Reset(_),
+        )
         | A::SetRecyclePinned(true) => return None,
     })
 }
@@ -197,7 +207,8 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::MoveToList(_)
         | A::MoveToTiles(_)
         | A::RenamePlace(_)
-        | A::RenameFavorite(_) => 1,
+        | A::RenameFavorite(_)
+        | A::FavoriteIcon(IconAction::Choose(_)) => 1,
         // The Recycle Bin row's own commands, a group of their own between opening and the
         // favorites' rows; a recent file's own row, after its properties (in another menu).
         A::EmptyRecycleBin | A::RestoreAllRecycled | A::RemoveRecent(_) => 13,
@@ -234,6 +245,10 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         // Saving the tabs as a workspace, and the saved ones to open.
         A::SaveWorkspace | A::OpenWorkspace { .. } | A::MoreWorkspaces => 19,
         A::Layout(action) => 20 + action.group(),
+        // The list of icons: the way back, Arke's icons, then a file or the folder's own.
+        A::FavoriteIcon(IconAction::Back) => 40,
+        A::FavoriteIcon(IconAction::Set(..)) => 41,
+        A::FavoriteIcon(IconAction::Pick(_) | IconAction::Reset(_)) => 42,
     }
 }
 
@@ -368,6 +383,11 @@ impl Workspace {
             items.push(row(
                 t!("menu.rename"),
                 SidebarAction::RenameFavorite(place.clone()),
+            ));
+            // Its icon, kept by Arke: a list of icons opens in the menu's place.
+            items.push(row(
+                t!("sidebar.change_icon"),
+                SidebarAction::FavoriteIcon(IconAction::Choose(place.clone())),
             ));
         } else if top && place_default_name(settings, places, path).is_some() {
             items.push(row(
@@ -575,6 +595,61 @@ impl Workspace {
             }
             _ => return,
         }
+        menu.access = menu_access(&menu.items);
+        cx.notify();
+    }
+
+    /// "Change icon ›" (`action`): the open menu lists the icons a favorite can take in its place,
+    /// under a first row that goes back, as "Show hidden items ›" does ([`Self::open_menu_level`]);
+    /// that row (or Left) brings the favorite's menu back. "Use the folder's own icon" only once
+    /// one was chosen.
+    pub(in crate::workspace) fn open_icon_list(
+        &mut self,
+        action: &IconAction,
+        cx: &mut Context<Self>,
+    ) {
+        let path = match action {
+            IconAction::Choose(path) => path,
+            IconAction::Back => {
+                self.open_menu_level(&super::super::arrange::LayoutAction::Back, cx);
+                return;
+            }
+            IconAction::Set(..) | IconAction::Pick(_) | IconAction::Reset(_) => return,
+        };
+        let chosen = SettingsStore::try_global(cx)
+            .is_some_and(|s| s.read(cx).settings.favorite_icon(path).is_some());
+        let Some(menu) = self.menu.as_mut() else {
+            return;
+        };
+        let keyed = menu.highlighted.is_some();
+        let opener = SidebarAction::FavoriteIcon(action.clone());
+        let from = menu
+            .highlighted
+            .or_else(|| menu.items.iter().position(|(_, a)| *a == opener));
+        let mut rows: Vec<SidebarRow> = vec![row(
+            t!("sidebar.change_icon"),
+            SidebarAction::FavoriteIcon(IconAction::Back),
+        )];
+        rows.extend(crate::favorite_icons::BUILT_IN.iter().map(|(_, icon)| {
+            row(
+                crate::favorite_icons::built_in_label(*icon).into(),
+                SidebarAction::FavoriteIcon(IconAction::Set(path.clone(), *icon)),
+            )
+        }));
+        rows.push(row(
+            t!("sidebar.icon_from_file"),
+            SidebarAction::FavoriteIcon(IconAction::Pick(path.clone())),
+        ));
+        if chosen {
+            rows.push(row(
+                t!("sidebar.icon_reset"),
+                SidebarAction::FavoriteIcon(IconAction::Reset(path.clone())),
+            ));
+        }
+        let parent = std::mem::replace(&mut menu.items, rows);
+        menu.parent = Some((parent, from.unwrap_or(0)));
+        // On the first icon when the keyboard brought it here.
+        menu.highlighted = keyed.then_some(1);
         menu.access = menu_access(&menu.items);
         cx.notify();
     }
@@ -880,13 +955,18 @@ impl Workspace {
                         let (_, action) = m.items.get(m.highlighted?)?;
                         match action {
                             SidebarAction::Layout(layout) if layout.opens_list() => {
-                                Some(layout.clone())
+                                Some(action.clone())
+                            }
+                            SidebarAction::FavoriteIcon(IconAction::Choose(_)) => {
+                                Some(action.clone())
                             }
                             _ => None,
                         }
                     });
-                    if let Some(layout) = opens {
-                        this.open_menu_level(&layout, cx);
+                    match opens {
+                        Some(SidebarAction::Layout(layout)) => this.open_menu_level(&layout, cx),
+                        Some(SidebarAction::FavoriteIcon(icon)) => this.open_icon_list(&icon, cx),
+                        _ => {}
                     }
                 }))
                 .on_action(cx.listener(|this, _: &MenuConfirm, window, cx| {
@@ -1067,7 +1147,11 @@ impl Workspace {
                     })
                     // "Show hidden items ›": it opens a list.
                     .when(
-                        matches!(&action, SidebarAction::Layout(layout) if layout.opens_list()),
+                        matches!(&action, SidebarAction::Layout(layout) if layout.opens_list())
+                            || matches!(
+                                &action,
+                                SidebarAction::FavoriteIcon(IconAction::Choose(_))
+                            ),
                         |d| {
                             d.child(
                                 svg()

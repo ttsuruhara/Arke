@@ -326,6 +326,8 @@ pub(super) struct RemovedFavorite {
     slot: PinSlot,
     /// The name the user gave it (#259), which removing forgets.
     name: Option<String>,
+    /// The icon chosen for it in Arke, which removing forgets too.
+    icon: Option<crate::favorite_icons::FavoriteIcon>,
 }
 
 impl Workspace {
@@ -538,7 +540,7 @@ impl Workspace {
     /// Takes `path` off the favorites (tiles or list) and offers Undo on a toast for a while.
     fn remove_favorite(&mut self, path: &Path, cx: &mut Context<Self>) {
         let places = Arc::clone(&self.active_view().read(cx).places);
-        let (slot, name) = {
+        let (slot, name, icon) = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
             let slot = settings
                 .tiles(&places)
@@ -553,7 +555,8 @@ impl Workspace {
                         .map(PinSlot::List)
                 });
             let name = settings.favorite_name(path).map(str::to_owned);
-            (slot, name)
+            let icon = settings.favorite_icon(path).cloned();
+            (slot, name, icon)
         };
         let Some(slot) = slot else {
             return;
@@ -566,6 +569,7 @@ impl Workspace {
             path: path.to_path_buf(),
             slot,
             name,
+            icon,
         };
         let workspace = cx.entity().downgrade();
         let text = t!("sidebar.favorite_removed").into_owned();
@@ -583,7 +587,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Undo on the toast: the favorite goes back to its slot, with its name.
+    /// Undo on the toast: the favorite goes back to its slot, with its name and icon.
     fn undo_favorite_removal(&mut self, removed: &RemovedFavorite, cx: &mut Context<Self>) {
         let places = Arc::clone(&self.active_view().read(cx).places);
         SettingsStore::global(cx).update(cx, |s, cx| {
@@ -593,6 +597,9 @@ impl Workspace {
                     if let Some(name) = removed.name.clone() {
                         st.favorite_names
                             .insert(crate::place_names::key(&removed.path), name);
+                    }
+                    if removed.icon.is_some() {
+                        st.set_favorite_icon(&removed.path, removed.icon.clone());
                     }
                 },
                 cx,

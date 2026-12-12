@@ -543,12 +543,22 @@ impl Workspace {
         }
         let media = self.active_view().read(cx).media.clone();
         let px = crate::media::icon_source_px(f32::from(crate::home::card_icon()), scale);
+        // The file chosen in Arke, else the folder's own icon, as on the sidebar's tiles.
+        let chosen: Vec<Option<crate::favorite_icons::FavoriteIcon>> = {
+            let settings = &crate::settings::SettingsStore::global(cx).read(cx).settings;
+            favorites
+                .iter()
+                .map(|(path, ..)| settings.favorite_icon(path).cloned())
+                .collect()
+        };
         let keys: Vec<(PathBuf, MediaKey)> = media.update(cx, |m, _| {
             favorites
                 .iter()
-                // Drive roots have no desktop.ini of their own to show.
-                .filter(|(path, ..)| path.parent().is_some() && m.media_allowed(path))
-                .map(|(path, ..)| (path.clone(), MediaKey::favorite_icon(path.clone(), px)))
+                .zip(&chosen)
+                .filter_map(|((path, ..), chosen)| {
+                    let key = super::sidebar::favorite_picture_key(chosen.as_ref(), m, path, px)?;
+                    Some((path.clone(), key))
+                })
                 .collect()
         });
         let workspace = cx.entity_id();

@@ -2110,6 +2110,17 @@ access.move_tiles:
   ru: "Л"
   fr: "V"
   ko: "V"
+access.change_icon:
+  en: "I"
+  zh-TW: "I"
+  zh-CN: "I"
+  de: "M"
+  es: "G"
+  pt-BR: "U"
+  ja: "I"
+  ru: "З"
+  fr: "I"
+  ko: "I"
 access.disconnect:
   en: "D"
   zh-TW: "D"

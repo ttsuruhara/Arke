@@ -72,6 +72,7 @@ mod commands;
 mod crashlog;
 mod explorer;
 mod external;
+mod favorite_icons;
 mod finish_first;
 mod folder_views;
 mod follow_settings;

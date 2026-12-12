@@ -52,7 +52,7 @@ mod tabs;
 mod tiles;
 mod tree;
 
-pub(super) use favorites::favorite_tiles;
+pub(super) use favorites::{favorite_picture_key, favorite_tiles};
 pub(super) use layout::{SectionRuns, TABS_GIVE_WAY, scrolling};
 pub(super) use menu::{MenuFor, SidebarMenu, file_menu};
 pub(super) use sections::{section_hidden, section_menu};
@@ -132,6 +132,8 @@ pub(super) enum SidebarAction {
     RenamePlace(PathBuf),
     /// Give a favorite a name of its own, shown on its tile or row (#259).
     RenameFavorite(PathBuf),
+    /// Give a favorite an icon of its own: "Change icon ›" and the list it opens.
+    FavoriteIcon(IconAction),
     /// Remove from the sidebar Network section.
     ForgetShare(PathBuf),
     /// Remove a saved SFTP/WebDAV location (and its saved password).
@@ -184,6 +186,29 @@ pub(super) enum SidebarAction {
     DiskCleanup(PathBuf),
     /// Arranging a region: a row of its menu (`workspace/arrange.rs`).
     Layout(super::arrange::LayoutAction),
+}
+
+/// "Change icon ›" on a favorite's menu, and the rows of the list it opens in the menu's place.
+/// The icon is Arke's own (`favorite_icons.rs`): the folder's `desktop.ini` is never written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum IconAction {
+    /// Opens the list of icons for the favorite at the path.
+    Choose(PathBuf),
+    /// From the list back to the favorite's menu.
+    Back,
+    /// One of Arke's own icons.
+    Set(PathBuf, Icon),
+    /// A picture, `.ico` or program picked in the file dialog.
+    Pick(PathBuf),
+    /// The folder's own icon again.
+    Reset(PathBuf),
+}
+
+impl IconAction {
+    /// Opening the list and going back change the open menu, which stays.
+    pub(super) const fn stays_open(&self) -> bool {
+        matches!(self, Self::Choose(_) | Self::Back)
+    }
 }
 
 /// One row of a sidebar or Home menu.

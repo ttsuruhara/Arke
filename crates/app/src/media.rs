@@ -473,6 +473,35 @@ impl MediaKey {
         }
     }
 
+    /// Key for the file chosen as a favorite's icon in Arke (`favorite_icons.rs`), drawn at `px`
+    /// physical pixels: a picture is decoded here, at the thumbnail size that covers `px`; an
+    /// `.ico` or a program shows the icon Windows gives the file. `modified` and `size` as when it
+    /// was chosen, so a file changed and chosen again gets a new key. Asked wherever the file is,
+    /// a network share too: it is one small file the user picked.
+    pub(crate) fn chosen_icon(
+        path: PathBuf,
+        modified: Option<SystemTime>,
+        size: u64,
+        px: u32,
+    ) -> Self {
+        let (kind, px) = if crate::favorite_icons::is_picture_file(&path) {
+            let source = SOURCE_SIZES
+                .into_iter()
+                .find(|&s| s >= px)
+                .unwrap_or(SOURCE_SIZES[SOURCE_SIZES.len() - 1]);
+            (MediaKind::Thumbnail, source)
+        } else {
+            (MediaKind::SystemIcon, px)
+        };
+        Self {
+            path,
+            modified,
+            size,
+            kind,
+            px,
+        }
+    }
+
     /// Key for the icon Windows has for `entry`'s type ([`wants_type_icon`]): one per
     /// extension, shared by every file of that type. Reads no file, so also for folders where
     /// thumbnails and file icons aren't loaded (network shares).

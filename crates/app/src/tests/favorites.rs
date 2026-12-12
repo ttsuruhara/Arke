@@ -169,6 +169,7 @@ fn a_tile_dropped_outside_the_sidebar_is_removed_until_undone(cx: &mut TestAppCo
         st.favorites = Some(vec![p("a"), p("b"), p("c"), p("d")]);
         st.favorite_names
             .insert(crate::place_names::key(&p("b")), "Bee".to_owned());
+        st.set_favorite_glyph(&p("b"), crate::assets::Icon::KfMusic);
     });
     refresh(cx);
     let at = bounds(cx, "tile-slot-1");
@@ -177,6 +178,11 @@ fn a_tile_dropped_outside_the_sidebar_is_removed_until_undone(cx: &mut TestAppCo
     let settings = current(cx);
     assert_eq!(settings.favorites, Some(vec![p("a"), p("c"), p("d")]));
     assert!(settings.favorite_names.is_empty());
+    assert_eq!(
+        settings.favorite_icon(&p("b")),
+        None,
+        "its icon goes with it"
+    );
     assert!(
         shell.ops().is_empty(),
         "nothing moved or copied into the list's folder"
@@ -193,6 +199,11 @@ fn a_tile_dropped_outside_the_sidebar_is_removed_until_undone(cx: &mut TestAppCo
         "back in its slot"
     );
     assert_eq!(settings.favorite_name(&p("b")), Some("Bee"));
+    assert_eq!(
+        settings.favorite_glyph(&p("b")),
+        Some(crate::assets::Icon::KfMusic),
+        "and its icon"
+    );
     assert!(!drawn(cx, "toast-notice-action-0"));
 }
 
@@ -1193,6 +1204,7 @@ fn folder_menus_match_wherever_the_folder_is(cx: &mut TestAppContext) {
         "sidebar.remove_favorite",
         "sidebar.move_to_list",
         "menu.rename",
+        "sidebar.change_icon",
     ]);
     assert_eq!(menu(cx, "tile-slot-0"), tile, "a tile");
     assert_eq!(
@@ -1201,6 +1213,7 @@ fn folder_menus_match_wherever_the_folder_is(cx: &mut TestAppContext) {
             "sidebar.remove_favorite",
             "sidebar.move_to_tiles",
             "menu.rename",
+            "sidebar.change_icon",
         ]),
         "a list row"
     );
@@ -1218,6 +1231,7 @@ fn folder_menus_match_wherever_the_folder_is(cx: &mut TestAppContext) {
             "sidebar.remove_favorite",
             "home.move_to_sidebar_list",
             "menu.rename",
+            "sidebar.change_icon",
         ]),
         "a card on Home, which has no list below"
     );
@@ -1345,4 +1359,86 @@ fn a_favorite_name_can_have_a_space(cx: &mut TestAppContext) {
             "{path:?}: {names:?}"
         );
     }
+}
+
+/// "Change icon ›" in a favorite's menu lists Arke's own icons in the menu's place, under a row
+/// that goes back. One picked is the favorite's icon; a file picked in the dialog is kept with its
+/// path (nothing is written to the folder); "Use the folder's own icon", offered once one is
+/// chosen, brings the folder's own back. Kept in Arke's settings, like the names.
+#[gpui::test]
+fn a_favorite_takes_an_icon_chosen_in_arke(cx: &mut TestAppContext) {
+    use crate::assets::Icon;
+    use crate::favorite_icons::FavoriteIcon;
+    let (_ws, shell, cx) = window_and_shell(cx);
+    change(cx, |st| st.favorites = Some(vec![p("a"), p("b")]));
+    refresh(cx);
+    let choose = t!("sidebar.change_icon").into_owned();
+    let reset = t!("sidebar.icon_reset").into_owned();
+
+    side_menus::right_click(cx, "tile-slot-0");
+    side_menus::pick(cx, &choose);
+    let labels = side_menus::labels(cx).expect("the menu stays open with the icons");
+    assert_eq!(labels.first(), Some(&choose), "the way back comes first");
+    assert!(
+        labels.contains(&t!("place.music").into_owned()),
+        "{labels:?}"
+    );
+    assert!(labels.contains(&t!("sidebar.icon_from_file").into_owned()));
+    assert!(!labels.contains(&reset), "nothing chosen to undo yet");
+    // Back brings the favorite's menu back.
+    side_menus::pick(cx, &choose);
+    let labels = side_menus::labels(cx).expect("still open");
+    assert!(
+        labels.contains(&t!("menu.rename").into_owned()),
+        "{labels:?}"
+    );
+
+    side_menus::pick(cx, &choose);
+    side_menus::pick(cx, &t!("place.music"));
+    refresh(cx);
+    assert_eq!(side_menus::labels(cx), None, "picking one closes the menu");
+    assert_eq!(current(cx).favorite_glyph(&p("a")), Some(Icon::KfMusic));
+
+    // A file: the dialog asks for icons and pictures, in the favorite's own folder.
+    let cat = PathBuf::from(r"C:\icons\cat.png");
+    shell.picks.lock().push(Some(cat.clone()));
+    side_menus::right_click(cx, "tile-slot-1");
+    side_menus::pick(cx, &choose);
+    side_menus::pick(cx, &t!("sidebar.icon_from_file"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while current(cx).favorite_icon(&p("b")).is_none() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the picked file never applied"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        cx.run_until_parked();
+    }
+    assert_eq!(
+        current(cx).favorite_icon(&p("b")),
+        Some(&FavoriteIcon::File {
+            path: cat,
+            modified: None,
+            size: 0
+        })
+    );
+    let request = shell.pick_requests.lock().last().cloned().expect("asked");
+    assert_eq!(request.patterns, crate::favorite_icons::FILE_PATTERNS);
+    assert_eq!(request.folder, Some(p("b")));
+    assert_eq!(
+        current(cx).favorite_glyph(&p("b")),
+        None,
+        "a file, not a glyph"
+    );
+
+    // Back to the folder's own.
+    side_menus::right_click(cx, "tile-slot-0");
+    side_menus::pick(cx, &choose);
+    side_menus::pick(cx, &reset);
+    refresh(cx);
+    assert_eq!(current(cx).favorite_icon(&p("a")), None);
+    assert!(
+        current(cx).favorite_icon(&p("b")).is_some(),
+        "the other keeps its own"
+    );
 }

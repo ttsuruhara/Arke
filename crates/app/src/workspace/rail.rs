@@ -916,7 +916,7 @@ impl Sidebar {
             .read(cx)
             .settings
             .is_hidden(SidebarSection::Shelf);
-        let (pinned, recycle_pinned): (Vec<(PathBuf, String)>, bool) = {
+        let (pinned, recycle_pinned): (Vec<(PathBuf, String, Icon)>, bool) = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
             if settings.is_hidden(SidebarSection::Favorites) {
                 (Vec::new(), false)
@@ -931,7 +931,9 @@ impl Sidebar {
                             .get(&crate::place_names::key(path))
                             .cloned()
                             .unwrap_or_else(|| display_name(path));
-                        (path.clone(), label)
+                        // An icon chosen in Arke too.
+                        let icon = settings.favorite_glyph(path).unwrap_or(Icon::Folder);
+                        (path.clone(), label, icon)
                     })
                     .collect();
                 (named, settings.recycle_pinned)
@@ -939,16 +941,18 @@ impl Sidebar {
         };
         let current = self.here(cx);
         let mut out = Vec::new();
-        for (ix, (path, label)) in pinned.into_iter().enumerate() {
+        let pictures = self.favorite_icons(&pinned, theme::icon(), cx);
+        for (ix, ((path, label, glyph), picture)) in pinned.into_iter().zip(pictures).enumerate() {
             let here = current.as_deref() == Some(path.as_path());
-            out.push(self.rail_folder(
-                ("rail-pin", ix),
-                kind_icon(FileKind::Folder, theme::icon()),
-                &label,
-                path,
-                here,
-                cx,
-            ));
+            let glyph = match picture {
+                Some(image) => gpui::img(image)
+                    .size(theme::icon())
+                    .flex_none()
+                    .object_fit(gpui::ObjectFit::Contain)
+                    .into_any_element(),
+                None => crate::assets::tinted(glyph, theme::icon(), theme::text_muted()),
+            };
+            out.push(self.rail_folder(("rail-pin", ix), glyph, &label, path, here, cx));
         }
         if recycle_pinned {
             let open = self.props.recycle_open;

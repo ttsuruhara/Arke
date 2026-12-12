@@ -90,6 +90,13 @@ impl Workspace {
             self.open_menu_level(layout, cx);
             return;
         }
+        // "Change icon ›" and the way back from its list, the same way.
+        if let SidebarAction::FavoriteIcon(icon) = &action
+            && icon.stays_open()
+        {
+            self.open_icon_list(icon, cx);
+            return;
+        }
         self.menu = None;
         match action {
             SidebarAction::ShelfToHere { .. }
@@ -284,6 +291,7 @@ impl Workspace {
             }
             SidebarAction::RenamePlace(path) => self.start_place_rename(&path, window, cx),
             SidebarAction::RenameFavorite(path) => self.start_favorite_rename(&path, window, cx),
+            SidebarAction::FavoriteIcon(icon) => self.run_icon_action(icon, window, cx),
             SidebarAction::ForgetShare(share) => {
                 SettingsStore::global(cx).update(cx, |s, cx| {
                     s.update(|st| st.forget_share(&share), cx);

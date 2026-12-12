@@ -908,6 +908,9 @@ pub(crate) struct Settings {
     pub(crate) place_names: crate::place_names::Names,
     /// Names the user gave favorites (#259), shown on their tile or row in the sidebar only.
     pub(crate) favorite_names: crate::place_names::Names,
+    /// Icons the user chose for favorites in Arke (`favorite_icons.rs`), shown before the
+    /// folder's own. Never written to the folder's `desktop.ini`.
+    pub(crate) favorite_icons: crate::favorite_icons::FavoriteIcons,
     pub(crate) theme: ThemeMode,
     /// Background of the dark theme.
     pub(crate) dark_shade: DarkShade,
@@ -1217,6 +1220,7 @@ impl Default for Settings {
             insecure_http: Vec::new(),
             place_names: crate::place_names::Names::new(),
             favorite_names: crate::place_names::Names::new(),
+            favorite_icons: crate::favorite_icons::FavoriteIcons::default(),
             theme: ThemeMode::default(),
             accent: Accent::default(),
             tint: Tint::default(),
@@ -1559,7 +1563,7 @@ impl Settings {
         landed
     }
 
-    /// Unpins, from the tiles or the list. The name the user gave it goes with it.
+    /// Unpins, from the tiles or the list. The name and the icon the user gave it go with it.
     pub(crate) fn unpin(&mut self, path: &Path, places: &[crate::shell::Place]) {
         let tiles = self.tiles(places);
         if tiles.iter().any(|p| p == path) {
@@ -1567,6 +1571,7 @@ impl Settings {
         }
         self.pinned.retain(|p| p != path);
         self.favorite_names.remove(&crate::place_names::key(path));
+        self.set_favorite_icon(path, None);
     }
 
     /// Pins or unpins. Returns where the pin went, or `None` when unpinned.

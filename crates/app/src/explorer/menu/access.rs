@@ -318,13 +318,13 @@ mod access_tests {
         // The sidebar's, Home's and the tab strip's menus (#795).
         (
             "side_folder",
-            "open_tab fav_add move_list move_tiles rename disconnect eject format cleanup \
-         search_net forget secure terminal open_explorer copy_path props",
+            "open_tab fav_add move_list move_tiles rename change_icon disconnect eject format \
+         cleanup search_net forget secure terminal open_explorer copy_path props",
         ),
         (
             "side_folder_rm",
-            "open_tab fav_remove move_list move_tiles rename disconnect eject format cleanup \
-         search_net forget secure terminal open_explorer copy_path props",
+            "open_tab fav_remove move_list move_tiles rename change_icon disconnect eject format \
+         cleanup search_net forget secure terminal open_explorer copy_path props",
         ),
         ("side_file", "open file_location copy_path props"),
         (
@@ -352,6 +352,7 @@ mod access_tests {
          new_text=menu.new_text_file new_file_in=menu.new_file_in \
          new_folder_in=menu.new_folder_in search_folder=menu.search_in_folder \
          fav_add=sidebar.add_favorite fav_remove=sidebar.remove_favorite \
+         change_icon=sidebar.change_icon \
          terminal=menu.open_terminal extract_to=menu.extract_to extract_each=menu.extract_each \
          extract_here=menu.extract_here set_bg=menu.set_background \
          import=menu.import_settings compress=menu.compress move_new=menu.move_to_new_folder \

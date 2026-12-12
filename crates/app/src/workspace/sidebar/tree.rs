@@ -29,6 +29,16 @@ use crate::theme;
 use crate::workspace::sidebar_keys::{Expand, NavRow};
 use crate::workspace::{Tooltip, TooltipBelowExt as _, Workspace};
 
+/// What a row of the tree is drawn with.
+pub(super) enum RowIcon {
+    /// A folder's.
+    Folder,
+    /// One of Arke's icons.
+    Glyph(Icon),
+    /// A favorite's picture: the file chosen for it in Arke, or its folder's own icon (#274).
+    Picture(Arc<gpui::RenderImage>),
+}
+
 /// One tree indent level.
 fn tree_indent() -> gpui::Pixels {
     crate::theme::scaled_px(16.)
@@ -316,7 +326,7 @@ impl Sidebar {
         path: &Path,
         label: String,
         space: Option<DriveSpace>,
-        icon: Option<Icon>,
+        icon: RowIcon,
         depth: usize,
         parent: Option<&SharedString>,
         current: Option<&Path>,
@@ -404,8 +414,15 @@ impl Sidebar {
                     cx,
                 ))
                 .child(match icon {
-                    Some(icon) => crate::assets::tinted(icon, theme::icon(), theme::text_muted()),
-                    None => kind_icon(FileKind::Folder, theme::icon()),
+                    RowIcon::Glyph(icon) => {
+                        crate::assets::tinted(icon, theme::icon(), theme::text_muted())
+                    }
+                    RowIcon::Folder => kind_icon(FileKind::Folder, theme::icon()),
+                    RowIcon::Picture(image) => gpui::img(image)
+                        .size(theme::icon())
+                        .flex_none()
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .into_any_element(),
                 })
                 .child(match renaming {
                     Some(input) => crate::place_names::rename_box(input),
@@ -530,7 +547,7 @@ impl Sidebar {
                         child,
                         child_name(child),
                         None,
-                        None,
+                        RowIcon::Folder,
                         depth + 1,
                         Some(&key),
                         current,
@@ -709,7 +726,7 @@ impl Sidebar {
                 &share,
                 label,
                 None,
-                Some(Icon::NetDrive),
+                RowIcon::Glyph(Icon::NetDrive),
                 0,
                 None,
                 current,
@@ -723,7 +740,7 @@ impl Sidebar {
                 &url,
                 label,
                 None,
-                Some(Icon::NetDrive),
+                RowIcon::Glyph(Icon::NetDrive),
                 0,
                 None,
                 current,
@@ -768,7 +785,7 @@ impl Sidebar {
             &place.path,
             label,
             space,
-            Some(icon),
+            RowIcon::Glyph(icon),
             0,
             None,
             current,

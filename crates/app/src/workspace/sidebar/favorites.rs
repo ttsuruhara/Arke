@@ -14,11 +14,15 @@ use rust_i18n::t;
 use super::pin_drag::start_pin_drag;
 use super::sections::{section_id, section_rule};
 use super::tiles::tile_icon_size;
-use super::{DraggedPin, FileDropTarget as _, Sidebar, SidebarAction, display_name, place_icon};
+use super::tree::RowIcon;
+use super::{
+    DraggedPin, FileDropTarget as _, IconAction, Sidebar, SidebarAction, display_name, place_icon,
+};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
 use crate::explorer::{Added, DropPlace, Edges, Look, TakesDrops as _};
+use crate::favorite_icons::FavoriteIcon;
 use crate::settings::{PinSlot, SettingsStore, SidebarSection};
 use crate::shell::Place;
 use crate::text_input::{InputEvent, TextInput};
@@ -254,16 +258,28 @@ impl Sidebar {
                         .get(&crate::place_names::key(path))
                         .cloned()
                         .unwrap_or_else(|| favorite_default(&settings.place_names, places, path));
-                    let icon = places
-                        .iter()
-                        .find(|p| p.path == *path)
-                        .map(|p| place_icon(p.kind));
+                    // An icon chosen in Arke comes first.
+                    let icon = settings.favorite_glyph(path).or_else(|| {
+                        places
+                            .iter()
+                            .find(|p| p.path == *path)
+                            .map(|p| place_icon(p.kind))
+                    });
                     (label, icon)
                 })
                 .collect()
         };
-        for (ix, (path, (label, icon))) in listed.iter().zip(looks).enumerate() {
+        let listed_paths: Vec<&Path> = listed.iter().map(PathBuf::as_path).collect();
+        let pictures = self.favorite_pictures(&listed_paths, theme::icon(), cx);
+        for (ix, ((path, (label, icon)), picture)) in
+            listed.iter().zip(looks).zip(pictures).enumerate()
+        {
             let row_at = pinned_rows.len();
+            let icon = match (picture, icon) {
+                (Some(image), _) => RowIcon::Picture(image),
+                (None, Some(icon)) => RowIcon::Glyph(icon),
+                (None, None) => RowIcon::Folder,
+            };
             self.render_tree(
                 path,
                 label.clone(),
@@ -417,29 +433,48 @@ impl Sidebar {
         crate::media::icon_source_px(f32::from(size), self.window_scale.get())
     }
 
-    /// The custom icons of the favorite folders that have one (#274), drawn `size` wide: asked of
-    /// the media cache each frame the tiles draw (so it keeps them), and `None` for the rest,
-    /// which keep their own icon. Only on local disks, where the list asks for folder icons too.
-    /// The collapsed sidebar's column asks for them too (#808).
+    /// The pictures of the favorites that have one, drawn `size` wide: the file chosen for it in
+    /// Arke, else the folder's own custom icon (#274). Asked of the media cache each frame the
+    /// tiles draw (so it keeps them), and `None` for the rest, which keep their glyph. The
+    /// collapsed sidebar's column asks for them too (#808).
     pub(in crate::workspace) fn favorite_icons(
         &self,
         favorites: &[(PathBuf, String, Icon)],
         size: Pixels,
         cx: &mut Context<Self>,
     ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+        let paths: Vec<&Path> = favorites.iter().map(|(path, ..)| path.as_path()).collect();
+        self.favorite_pictures(&paths, size, cx)
+    }
+
+    /// [`Self::favorite_icons`] of the favorites at `paths`, the list's rows too.
+    pub(in crate::workspace) fn favorite_pictures(
+        &self,
+        paths: &[&Path],
+        size: Pixels,
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<Arc<gpui::RenderImage>>> {
         let Some(view) = self.props.view.clone() else {
-            return vec![None; favorites.len()];
+            return vec![None; paths.len()];
         };
         let media = view.read(cx).media.clone();
         let px = self.favorite_icon_px(size);
+        // Read only: the settings exist by the time the sidebar draws (memory-only in tests).
+        let chosen: Vec<Option<FavoriteIcon>> = match SettingsStore::try_global(cx) {
+            Some(store) => {
+                let settings = &store.read(cx).settings;
+                paths
+                    .iter()
+                    .map(|path| settings.favorite_icon(path).cloned())
+                    .collect()
+            }
+            None => vec![None; paths.len()],
+        };
         let keys: Vec<Option<crate::media::MediaKey>> = media.update(cx, |m, _| {
-            favorites
+            paths
                 .iter()
-                .map(|(path, ..)| {
-                    // Drive roots have no desktop.ini of their own to show.
-                    (path.parent().is_some() && m.media_allowed(path))
-                        .then(|| crate::media::MediaKey::favorite_icon(path.clone(), px))
-                })
+                .zip(&chosen)
+                .map(|(path, chosen)| favorite_picture_key(chosen.as_ref(), m, path, px))
                 .collect()
         });
         let workspace = self.workspace.entity_id();
@@ -586,6 +621,41 @@ pub(in crate::workspace) fn favorite_tiles(
     tiles_of(&store.read(cx).settings, places)
 }
 
+/// Key of the picture the favorite at `path` shows in place of its glyph, drawn at `px`
+/// physical pixels: the file chosen for it in Arke (`chosen`), else the folder's own custom icon
+/// (`desktop.ini`, #274), asked only on local disks as the file list does. `None` with one of
+/// Arke's own icons chosen, which is drawn as that glyph, or with nothing to ask.
+pub(in crate::workspace) fn favorite_picture_key(
+    chosen: Option<&FavoriteIcon>,
+    media: &mut crate::media::MediaStore,
+    path: &Path,
+    px: u32,
+) -> Option<crate::media::MediaKey> {
+    match chosen {
+        Some(FavoriteIcon::File {
+            path: file,
+            modified,
+            size,
+        }) => Some(crate::media::MediaKey::chosen_icon(
+            file.clone(),
+            *modified,
+            *size,
+            px,
+        )),
+        Some(FavoriteIcon::BuiltIn(name)) if crate::favorite_icons::built_in(name).is_some() => {
+            None
+        }
+        // Drive roots have no desktop.ini of their own to show.
+        _ => (path.parent().is_some() && media.media_allowed(path))
+            .then(|| crate::media::MediaKey::favorite_icon(path.to_path_buf(), px)),
+    }
+}
+
+/// Changes the settings that hold the favorites' icons.
+fn set_favorite_icon(cx: &mut App, change: impl FnOnce(&mut crate::settings::Settings)) {
+    SettingsStore::global(cx).update(cx, |s, cx| s.update(change, cx));
+}
+
 /// [`favorite_tiles`] from the settings, for a caller that holds the places borrowed.
 fn tiles_of(
     settings: &crate::settings::Settings,
@@ -601,13 +671,16 @@ fn tiles_of(
                 .get(&crate::place_names::key(&path))
                 .cloned()
                 .unwrap_or_else(|| favorite_default(&settings.place_names, places, &path));
-            let icon = match places.iter().find(|p| p.path == path) {
-                Some(p) => place_icon(p.kind),
-                // Neither a known folder nor a listed drive: drive roots (e.g. an unplugged USB
-                // stick) get the drive icon, the rest a folder.
-                None if path.parent().is_none() => Icon::Drive,
-                None => Icon::Folder,
-            };
+            // An icon chosen in Arke comes first.
+            let icon = settings.favorite_glyph(&path).unwrap_or_else(|| {
+                match places.iter().find(|p| p.path == path) {
+                    Some(p) => place_icon(p.kind),
+                    // Neither a known folder nor a listed drive: drive roots (e.g. an unplugged
+                    // USB stick) get the drive icon, the rest a folder.
+                    None if path.parent().is_none() => Icon::Drive,
+                    None => Icon::Folder,
+                }
+            });
             (path, label, icon)
         })
         .collect()
@@ -696,6 +769,84 @@ impl Workspace {
             .into_iter()
             .map(|(path, ..)| path)
             .collect()
+    }
+
+    // --- A favorite's icon ---
+
+    /// A row of the list "Change icon ›" opens: one of Arke's icons, a file, or the folder's own
+    /// icon again. The choice is Arke's alone (`favorite_icons.rs`): nothing is written to the
+    /// folder, so it works the same on a network share.
+    pub(super) fn run_icon_action(
+        &mut self,
+        action: IconAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match action {
+            IconAction::Set(path, icon) => set_favorite_icon(cx, |st| {
+                st.set_favorite_glyph(&path, icon);
+            }),
+            IconAction::Reset(path) => set_favorite_icon(cx, |st| {
+                st.set_favorite_icon(&path, None);
+            }),
+            IconAction::Pick(path) => self.pick_favorite_icon(path, window, cx),
+            IconAction::Choose(_) | IconAction::Back => {}
+        }
+        cx.notify();
+    }
+
+    /// "Choose a file…": Windows' Open dialog (in its own process, owned by this window) on a
+    /// background thread, as Settings' Browse buttons do. The file picked is the favorite's icon
+    /// once the dialog closes; Cancel leaves the icon as it was.
+    fn pick_favorite_icon(&self, favorite: PathBuf, window: &Window, cx: &mut Context<Self>) {
+        // Where the file chosen before is, else the favorite's own folder.
+        let folder = match SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .favorite_icon(&favorite)
+        {
+            Some(FavoriteIcon::File { path, .. }) => path.parent().map(Path::to_path_buf),
+            _ => None,
+        }
+        .or_else(|| Some(favorite.clone()));
+        let request = crate::shell::PickRequest {
+            title: t!("sidebar.icon_dialog_title").into_owned(),
+            filter_name: t!("sidebar.icon_dialog_filter").into_owned(),
+            patterns: crate::favorite_icons::FILE_PATTERNS.to_owned(),
+            folder,
+        };
+        let shell = Arc::clone(&self.services.shell);
+        let fs = Arc::clone(&self.services.fs);
+        let owner = crate::explorer::Explorer::owner_from(window);
+        let (tx, rx) = flume::bounded(1);
+        crate::explorer::spawn_thread("pick-file", move || {
+            // The file's modified time and size, read here: never on the UI thread, which a
+            // file on a network share could hold up.
+            let picked = shell.pick_file(&request, owner).map(|picked| {
+                picked.map(|path| {
+                    let (modified, size) = fs
+                        .stat(&path)
+                        .map_or((None, 0), |entry| (entry.modified, entry.size));
+                    FavoriteIcon::File {
+                        path,
+                        modified,
+                        size,
+                    }
+                })
+            });
+            let _ = tx.send(picked);
+        });
+        cx.spawn(async move |this, cx| match rx.recv_async().await {
+            Ok(Ok(Some(icon))) => {
+                let _ = this.update(cx, |_, cx| {
+                    set_favorite_icon(cx, |st| st.set_favorite_icon(&favorite, Some(icon)));
+                    cx.notify();
+                });
+            }
+            Ok(Err(err)) => log::warn!("file dialog failed: {err}"),
+            _ => {}
+        })
+        .detach();
     }
 
     // --- Renaming favorites (#259) ---
