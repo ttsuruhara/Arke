@@ -44,6 +44,9 @@ pub fn drag_out(
     );
     let data = drag_data_object(paths)?;
     add_hdrop(&data, paths)?;
+    if offers.prefer_links {
+        add_preferred_effect(&data, DROPEFFECT_LINK)?;
+    }
     drag_object_out(&data, image, after_lost_press, effects)
 }
 
@@ -240,6 +243,47 @@ fn drag_home() -> HWND {
         // SAFETY: a plain query about a window of this thread.
         unsafe { GetAncestor(captured, GA_ROOT) }
     }
+}
+
+/// Puts `effect` on `data` as `Preferred DropEffect`: what File Explorer does with no key held,
+/// among the effects the drag offers.
+fn add_preferred_effect(
+    data: &windows::Win32::System::Com::IDataObject,
+    effect: windows::Win32::System::Ole::DROPEFFECT,
+) -> Result<(), PlatformError> {
+    use std::mem::ManuallyDrop;
+    use windows::Win32::System::Com::{
+        DVASPECT_CONTENT, FORMATETC, STGMEDIUM, STGMEDIUM_0, TYMED_HGLOBAL,
+    };
+    let mut mem = Global::new(&effect.0.to_le_bytes())?;
+    let Some(handle) = mem.handle() else {
+        return Err(PlatformError::GlobalMemory);
+    };
+    let format = FORMATETC {
+        cfFormat: u16::try_from(super::clipboard::drop_effect_format()).unwrap_or_default(),
+        ptd: std::ptr::null_mut(),
+        dwAspect: DVASPECT_CONTENT.0,
+        lindex: -1,
+        tymed: TYMED_HGLOBAL.0.cast_unsigned(),
+    };
+    let medium = STGMEDIUM {
+        tymed: TYMED_HGLOBAL.0.cast_unsigned(),
+        u: STGMEDIUM_0 {
+            hGlobal: HGLOBAL(handle.0),
+        },
+        pUnkForRelease: ManuallyDrop::new(None),
+    };
+    // SAFETY: format and medium are valid for the call; with fRelease = true the data object
+    // owns the memory on success.
+    unsafe {
+        data.SetData(
+            std::ptr::from_ref(&format),
+            std::ptr::from_ref(&medium),
+            true,
+        )
+    }?;
+    mem.release();
+    Ok(())
 }
 
 /// Puts the paths on `data` as CF_HDROP, the format most drop targets read.

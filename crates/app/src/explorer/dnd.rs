@@ -78,6 +78,16 @@ pub(crate) struct DraggedFiles {
     /// Dragged out of the Recycle Bin page (#739): `ix` is its row there. `source` (the tab the
     /// page is in) runs nothing for it; the page restores the items where they are let go.
     pub(crate) recycled: Option<RecycledDrag>,
+    /// A path bar segment of `source`: its folder, lent as a shortcut (`drop_policy.rs`).
+    pub(crate) path_bar: Option<PathBarDrag>,
+}
+
+/// A path bar segment being dragged: the folder it stands for, and its name as the bar shows it
+/// (a drive's root has no file name to show on the card).
+#[derive(Clone)]
+pub(crate) struct PathBarDrag {
+    pub(crate) path: PathBuf,
+    pub(crate) label: SharedString,
 }
 
 /// A drag of Recycle Bin items: the page and the row it started on. What it carries is read from
@@ -122,6 +132,7 @@ impl DraggedFiles {
             shelf: None,
             parent_column: false,
             recycled: None,
+            path_bar: None,
         }
     }
 
@@ -133,6 +144,7 @@ impl DraggedFiles {
             shelf: None,
             parent_column: true,
             recycled: None,
+            path_bar: None,
         }
     }
 
@@ -144,6 +156,7 @@ impl DraggedFiles {
             shelf: Some(items),
             parent_column: false,
             recycled: None,
+            path_bar: None,
         }
     }
 
@@ -155,6 +168,19 @@ impl DraggedFiles {
             shelf: None,
             parent_column: false,
             recycled: Some(drag),
+            path_bar: None,
+        }
+    }
+
+    /// The path bar segment `drag` of `source` dragged.
+    pub(crate) const fn from_path_bar(source: WeakEntity<Explorer>, drag: PathBarDrag) -> Self {
+        Self {
+            source,
+            ix: 0,
+            shelf: None,
+            parent_column: false,
+            recycled: None,
+            path_bar: Some(drag),
         }
     }
 
@@ -189,6 +215,9 @@ impl DraggedFiles {
         if let Some(shelf) = &self.shelf {
             return shelf.paths.as_ref().clone();
         }
+        if let Some(bar) = &self.path_bar {
+            return vec![bar.path.clone()];
+        }
         if let Some(start) = self.start(cx) {
             return start.paths.as_ref().clone();
         }
@@ -201,6 +230,9 @@ impl DraggedFiles {
     pub(crate) fn folders(&self, cx: &App) -> Option<Vec<PathBuf>> {
         if self.shelf.is_some() || self.recycled.is_some() {
             return None;
+        }
+        if let Some(bar) = &self.path_bar {
+            return Some(vec![bar.path.clone()]);
         }
         if let Some(start) = self.start(cx) {
             return start.folders.clone();
@@ -219,6 +251,9 @@ impl DraggedFiles {
                     .collect()
             });
         }
+        if let Some(bar) = &self.path_bar {
+            return vec![(bar.path.clone(), true)];
+        }
         if let Some(start) = self.start(cx) {
             return start.items.clone();
         }
@@ -229,7 +264,7 @@ impl DraggedFiles {
 
     /// What this list drag carried when it started, if it is the drag in progress.
     fn start<'a>(&self, cx: &'a App) -> Option<&'a ListDragStart> {
-        if self.shelf.is_some() || self.recycled.is_some() {
+        if self.shelf.is_some() || self.recycled.is_some() || self.path_bar.is_some() {
             return None;
         }
         cx.try_global::<ListDragStart>().filter(|start| {
@@ -261,6 +296,8 @@ pub(crate) struct PendingDragOut {
     /// Dragged from the shelf, which only holds its items: they go out as copies or shortcuts,
     /// and as a move only with Shift ([`Op::HandOut`]).
     pub(crate) shelf: bool,
+    /// Dragged from the path bar: its folder goes out as a shortcut first, never a move.
+    pub(crate) path_bar: bool,
     /// Recycle Bin items, handed over as the shell's own items (`paths` is empty then).
     pub(crate) recycled: Option<RecycledOut>,
     /// Drag generation; a finished image is only applied to the drag it was made for.
@@ -283,9 +320,11 @@ pub(crate) struct RecycledOut {
 impl PendingDragOut {
     /// What the program the drag ends in may do with the files: the drop policy's answer for a
     /// drag leaving the window with `modifiers` held.
-    pub(crate) fn offers(&self, modifiers: Modifiers) -> Option<Allowed> {
+    pub(crate) fn offers(&self, modifiers: Modifiers) -> Option<crate::shell::DragOffers> {
         let source = if self.recycled.is_some() {
             Source::Recycled
+        } else if self.path_bar {
+            Source::PathBar
         } else if self.shelf {
             Source::Shelf
         } else {
@@ -307,7 +346,15 @@ impl PendingDragOut {
             drag_default: DragDefault::Explorer,
         });
         match decision.op {
-            Op::HandOut { offers } => Some(offers),
+            Op::HandOut {
+                offers,
+                prefer_links,
+            } => Some(crate::shell::DragOffers {
+                copy: offers.copy,
+                moves: offers.moves,
+                links: offers.links,
+                prefer_links,
+            }),
             _ => None,
         }
     }
@@ -444,7 +491,7 @@ impl DragPreview {
         if dragged.recycled.is_some() {
             return Self::start_recycled(dragged, grab, cx);
         }
-        if dragged.shelf.is_none() {
+        if dragged.shelf.is_none() && dragged.path_bar.is_none() {
             ListDragStart::record(dragged, cx);
         } else {
             end_list_drag(cx);
@@ -462,6 +509,7 @@ impl DragPreview {
         let count = paths.len();
         let first = paths.first().cloned();
         let shelf = dragged.shelf.is_some();
+        let path_bar = dragged.path_bar.is_some();
         if paths.iter().any(|p| arke_core::remote::is_remote(p)) {
             if let Some(source) = dragged.source.upgrade() {
                 Self::stage_remote(paths, id, shelf, &source.read(cx).services.clone(), cx);
@@ -472,13 +520,14 @@ impl DragPreview {
                 remote: None,
                 image: None,
                 shelf,
+                path_bar,
                 recycled: None,
                 id,
             });
         }
-        if dragged.shelf.is_some() || dragged.parent_column {
-            // Shelf items and a parent column's row: Windows' own icon for the first one, nothing
-            // read from disk here.
+        if dragged.shelf.is_some() || dragged.parent_column || path_bar {
+            // Shelf items, a parent column's row and a path bar segment: Windows' own icon for
+            // the first one, nothing read from disk here.
             if let (Some(path), Some(source)) = (first, dragged.source.upgrade()) {
                 let is_dir = preview.kind == FileKind::Folder;
                 let job = shelf_image_job(path, is_dir, count);
@@ -524,6 +573,7 @@ impl DragPreview {
             remote: None,
             image: None,
             shelf: false,
+            path_bar: false,
             recycled: Some(RecycledOut {
                 page: drag.page.clone(),
                 #[cfg(test)]
@@ -612,6 +662,7 @@ impl DragPreview {
                         remote: Some(items),
                         image: None,
                         shelf,
+                        path_bar: false,
                         recycled: None,
                         id,
                     });
@@ -654,6 +705,14 @@ impl DragPreview {
     }
 
     pub(crate) fn new(dragged: &DraggedFiles, cx: &App) -> Self {
+        if let Some(bar) = &dragged.path_bar {
+            return Self {
+                label: bar.label.clone(),
+                count: 1,
+                kind: FileKind::Folder,
+                grab: gpui::Point::default(),
+            };
+        }
         let recycled = dragged.recycled_items(cx);
         let (paths, kind) = match (&recycled, &dragged.shelf) {
             // The card names the items as they were called, not where they sit in the bin.
@@ -1094,6 +1153,10 @@ impl FileDrag {
             let paths = Arc::clone(&shelf.paths);
             let volume = common_volume(&paths);
             (Source::Shelf, paths, volume, Folders::NotAll)
+        } else if let Some(bar) = &dragged.path_bar {
+            let paths = Arc::new(vec![bar.path.clone()]);
+            let volume = common_volume(&paths);
+            (Source::PathBar, paths, volume, Folders::All)
         } else if let Some(start) = dragged.start(cx) {
             let all = start.folders.is_some();
             let paths = Arc::clone(&start.paths);
@@ -2214,6 +2277,7 @@ fn transfer_into(
         }
         Source::Files
         | Source::Shelf
+        | Source::PathBar
         | Source::Shell
         | Source::Recycled
         | Source::Favorite
@@ -2281,6 +2345,7 @@ fn ask(
         }
         Source::Files
         | Source::Shelf
+        | Source::PathBar
         | Source::Recycled
         | Source::Favorite
         | Source::Tab { .. } => PendingDrop::paths(paths, dest),
@@ -2645,6 +2710,7 @@ mod tests {
                 remote: None,
                 image: None,
                 shelf,
+                path_bar: false,
                 recycled: None,
                 id: 0,
             }
@@ -2653,15 +2719,15 @@ mod tests {
                 ..Modifiers::default()
             })
         };
-        assert_eq!(out(false, false), Some(Allowed::ALL));
+        let all = crate::shell::DragOffers::ALL;
+        assert_eq!(out(false, false), Some(all));
         assert_eq!(
             out(true, false),
-            Some(Allowed {
-                copy: true,
+            Some(crate::shell::DragOffers {
                 moves: false,
-                links: true,
+                ..all
             })
         );
-        assert_eq!(out(true, true), Some(Allowed::ALL));
+        assert_eq!(out(true, true), Some(all));
     }
 }

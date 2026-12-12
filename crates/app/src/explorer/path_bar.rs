@@ -1787,6 +1787,22 @@ fn crumb_piece(
         .when(!is_last, |d| d.text_color(theme::text_muted()))
         .hover(|s| s.bg(theme::wash_strong()).text_color(theme::text()))
         .drop_target(place)
+        // Dragged, it hands its folder on, as File Explorer's address bar does: its path to
+        // another program, a shortcut to File Explorer, and to the favorites and the shelf
+        // (`drop_policy.rs`). Not a server's or a phone's folder, which has no path for Windows.
+        .when(!arke_core::remote::is_remote(&target), |d| {
+            let dragged = super::DraggedFiles::from_path_bar(
+                cx.entity().downgrade(),
+                super::PathBarDrag {
+                    path: target.clone(),
+                    label: label.clone().into(),
+                },
+            );
+            d.on_drag(dragged, |dragged, grab, _, cx| {
+                let preview = super::DragPreview::start(dragged, grab, cx);
+                cx.new(|_| preview)
+            })
+        })
         .child(label)
         .children(spring_bar)
         // The folder's own menu, not the bar's (copy address, edit, ...) (#257).

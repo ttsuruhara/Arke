@@ -771,6 +771,10 @@ impl std::fmt::Debug for NetConnect {
 
 /// What the program a drag of files ends in may do with them (the effects the drag offers).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one bool per DROPEFFECT flag offered, and whether shortcuts come first"
+)]
 pub struct DragOffers {
     /// Copy them.
     pub copy: bool,
@@ -778,6 +782,9 @@ pub struct DragOffers {
     pub moves: bool,
     /// Make shortcuts to them.
     pub links: bool,
+    /// Ask for shortcuts first (`Preferred DropEffect`): File Explorer and the desktop make a
+    /// shortcut unless the keys ask for something else.
+    pub prefer_links: bool,
 }
 
 impl DragOffers {
@@ -786,6 +793,7 @@ impl DragOffers {
         copy: true,
         moves: true,
         links: true,
+        prefer_links: false,
     };
 }
 

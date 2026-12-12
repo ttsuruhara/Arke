@@ -100,6 +100,25 @@
 //!   ([`Op::HandOut`]).
 //! - They aren't added to the favorites or the shelf, aren't recycled again, and open no program.
 //!
+//! # A path bar segment dragged
+//!
+//! - A segment of the path bar can be dragged: it carries its folder, the shown one for the last
+//!   segment ([`Source::PathBar`]). It stands for the folder, as File Explorer's address bar does,
+//!   and is never a move of it: one slip of the pointer must not move the folder being browsed,
+//!   with everything in it, nor copy it without a key asking for that.
+//! - In Arke, into a folder it makes a shortcut, whatever the keys; Alt and the right button ask,
+//!   with the shortcut only. A server or a phone takes none, and the folder it is in already, or
+//!   one inside it, takes nothing (as for any drag).
+//! - It joins the favorites and the shelf as a folder from the list does, and opens a program
+//!   with the folder. It isn't recycled: there is no move to make.
+//! - Dragged out of the window it is offered as a shortcut first, or a copy, never a move
+//!   ([`Op::HandOut`] with `prefer_links`): File Explorer and the desktop make a shortcut, and a
+//!   copy only with Ctrl; a program that takes files gets its path (an editor, a browser, a
+//!   console). Shortcuts alone would not do: a program that takes files the old way
+//!   (`DragAcceptFiles`, a console) takes only a copy. Without the preference, File Explorer
+//!   would copy the folder, as it does with a copy and a shortcut offered and no key held.
+//! - Segments of folders on a server or a phone aren't dragged: they have no path for Windows.
+//!
 //! # Favorites
 //!
 //! - A folder target in the favorites (a tile or a pinned row) takes a drop into the folder, like
@@ -196,6 +215,8 @@ pub(crate) enum Source {
     Files,
     /// Items dragged from the shelf, which only holds them.
     Shelf,
+    /// A path bar segment: its folder, lent as a shortcut (or, out of the window, a copy).
+    PathBar,
     /// Files another program names (File Explorer, the desktop, an archiver).
     External,
     /// Files another program has that aren't on disk yet (an Outlook attachment, a browser image,
@@ -251,6 +272,13 @@ impl Allowed {
     pub(crate) const ALL: Self = Self {
         copy: true,
         moves: true,
+        links: true,
+    };
+
+    /// Shortcuts only (a path bar segment).
+    pub(crate) const LINK: Self = Self {
+        copy: false,
+        moves: false,
         links: true,
     };
 
@@ -528,9 +556,12 @@ pub(crate) enum Op {
     KeepFavorite,
     /// The dragged favorite leaves the favorites (with Undo).
     RemoveFavorite,
-    /// The drag goes on in Windows, offering `offers` to the program it ends in.
+    /// The drag goes on in Windows, offering `offers` to the program it ends in; with
+    /// `prefer_links`, shortcuts first (`Preferred DropEffect`), which File Explorer and the
+    /// desktop make unless the keys ask for something else.
     HandOut {
         offers: Allowed,
+        prefer_links: bool,
     },
 }
 
@@ -671,6 +702,11 @@ pub(crate) fn decide(input: &DropInput<'_>) -> DropDecision {
     match input.source {
         Source::Favorite => favorite(input.target),
         Source::Tab { folder } => tab(input, folder),
+        // It stands for the folder: in Arke whatever takes files takes it as a shortcut.
+        Source::PathBar => files(&DropInput {
+            allowed: Allowed::LINK,
+            ..*input
+        }),
         Source::Files
         | Source::Shelf
         | Source::External
@@ -741,7 +777,7 @@ fn files(input: &DropInput<'_>) -> DropDecision {
 fn can_pin(input: &DropInput<'_>) -> bool {
     matches!(
         input.source,
-        Source::Files | Source::Shelf | Source::External
+        Source::Files | Source::Shelf | Source::PathBar | Source::External
     ) && input.payload.folders == Folders::All
         && !input.payload.in_temp
 }
@@ -823,7 +859,7 @@ fn offers_for(input: &DropInput<'_>, dest: Dest<'_>) -> Allowed {
 /// What a drop with no key held does.
 fn plain_transfer(input: &DropInput<'_>, dest: Dest<'_>) -> Transfer {
     let copies = match input.source {
-        Source::Shelf | Source::Virtual | Source::Shell => true,
+        Source::Shelf | Source::PathBar | Source::Virtual | Source::Shell => true,
         Source::External => input.payload.in_temp,
         Source::Files | Source::Recycled | Source::Favorite | Source::Tab { .. } => false,
     };
@@ -875,7 +911,7 @@ const fn spring(action: SpringAction) -> Spring {
 /// Files let go on a program: it opens them, whatever the keys.
 fn open_with(input: &DropInput<'_>) -> DropDecision {
     let on_disk = match input.source {
-        Source::Files | Source::Shelf | Source::External => true,
+        Source::Files | Source::Shelf | Source::PathBar | Source::External => true,
         Source::Virtual
         | Source::Shell
         | Source::Recycled
@@ -908,7 +944,8 @@ fn recycle(input: &DropInput<'_>) -> DropDecision {
     let on_disk = match input.source {
         Source::Files | Source::Shelf => true,
         Source::External => !input.payload.in_temp,
-        Source::Virtual
+        Source::PathBar
+        | Source::Virtual
         | Source::Shell
         | Source::Recycled
         | Source::Favorite
@@ -948,7 +985,10 @@ fn recycle(input: &DropInput<'_>) -> DropDecision {
 }
 
 fn shelf(input: &DropInput<'_>) -> DropDecision {
-    if !matches!(input.source, Source::Files | Source::External) {
+    if !matches!(
+        input.source,
+        Source::Files | Source::PathBar | Source::External
+    ) {
         return refused(Some(Label::NoTarget), None);
     }
     // The shelf holds references: what the cursor shows is a shortcut, or a copy if the program
@@ -988,20 +1028,36 @@ fn hand_out(input: &DropInput<'_>) -> DropDecision {
     if input.button == Button::Touch {
         return refused(None, None);
     }
-    let offers = match input.source {
-        Source::Files => Allowed::ALL,
+    let (offers, prefer_links) = match input.source {
+        Source::Files => (Allowed::ALL, false),
         // Shelf items stay where they are unless Shift asks for a move.
-        Source::Shelf => Allowed {
-            copy: true,
-            moves: input.keys.shift,
-            links: true,
-        },
+        Source::Shelf => (
+            Allowed {
+                copy: true,
+                moves: input.keys.shift,
+                links: true,
+            },
+            false,
+        ),
+        // A segment lends its folder: a shortcut first. A copy is offered too, as programs that
+        // take files the old way (a console) take only a copy: they get the path. A move never.
+        Source::PathBar => (
+            Allowed {
+                copy: true,
+                moves: false,
+                links: true,
+            },
+            true,
+        ),
         // Out of the bin there is a move only, as File Explorer's bin offers.
-        Source::Recycled => Allowed {
-            copy: false,
-            moves: true,
-            links: false,
-        },
+        Source::Recycled => (
+            Allowed {
+                copy: false,
+                moves: true,
+                links: false,
+            },
+            false,
+        ),
         Source::External
         | Source::Virtual
         | Source::Shell
@@ -1009,7 +1065,10 @@ fn hand_out(input: &DropInput<'_>) -> DropDecision {
         | Source::Tab { .. } => return refused(None, None),
     };
     DropDecision {
-        op: Op::HandOut { offers },
+        op: Op::HandOut {
+            offers,
+            prefer_links,
+        },
         accepts: true,
         ole_effect: None,
         highlight: Highlight::Off,
@@ -1296,7 +1355,7 @@ mod tests {
     /// One row per rule: what a drag does over a place, keys, button and volumes included.
     #[expect(clippy::too_many_lines, reason = "one row per rule of the policy")]
     fn table() -> Vec<(&'static str, DropInput<'static>, Expect)> {
-        use Source::{External, Favorite, Files, Recycled, Shelf, Shell, Tab, Virtual};
+        use Source::{External, Favorite, Files, PathBar, Recycled, Shelf, Shell, Tab, Virtual};
         let folder = Target::Folder;
         let all = Allowed::ALL;
         vec![
@@ -2064,23 +2123,26 @@ mod tests {
             (
                 "files go on in Windows",
                 drag(Files, Target::Outside),
-                quiet(Op::HandOut { offers: all }),
+                quiet(Op::HandOut {
+                    offers: all,
+                    prefer_links: false,
+                }),
             ),
             (
                 "shelf items go on as a copy or shortcuts",
                 drag(Shelf, Target::Outside),
                 quiet(Op::HandOut {
-                    offers: Allowed {
-                        copy: true,
-                        moves: false,
-                        links: true,
-                    },
+                    offers: COPY_OR_LINK,
+                    prefer_links: false,
                 }),
             ),
             (
                 "shelf items go on as a move too with Shift",
                 drag(Shelf, Target::Outside).shift(),
-                quiet(Op::HandOut { offers: all }),
+                quiet(Op::HandOut {
+                    offers: all,
+                    prefer_links: false,
+                }),
             ),
             (
                 "a touch drag stays in the window",
@@ -2165,6 +2227,99 @@ mod tests {
                     .zone(Zone::EdgeBefore),
                 takes(MOVE, INTO, MOVE_TO).springs(SpringAction::Open),
             ),
+            // A path bar segment: its folder, lent as a shortcut; out of the window, a copy too.
+            (
+                "a segment into a folder: a shortcut",
+                drag(PathBar, ROW).folders(Folders::All),
+                takes(LINK, INTO, SHORTCUTS),
+            ),
+            (
+                "a segment: Ctrl doesn't copy the folder",
+                drag(PathBar, ROW).folders(Folders::All).ctrl(),
+                takes(LINK, INTO, SHORTCUTS),
+            ),
+            (
+                "a segment: Shift doesn't move the folder",
+                drag(PathBar, ROW).folders(Folders::All).shift(),
+                takes(LINK, INTO, SHORTCUTS),
+            ),
+            (
+                "a segment into a folder on another drive: still a shortcut",
+                drag(PathBar, ROW)
+                    .folders(Folders::All)
+                    .to(DestKind::Local, "d:"),
+                takes(LINK, INTO, SHORTCUTS),
+            ),
+            (
+                "a segment into a share: a shortcut",
+                drag(PathBar, ROW)
+                    .folders(Folders::All)
+                    .to(DestKind::Unc, r"\\nas\share"),
+                takes(LINK, INTO, SHORTCUTS),
+            ),
+            (
+                "a segment: Alt asks, with the shortcut only",
+                drag(PathBar, ROW).folders(Folders::All).alt(),
+                takes(ask(Transfer::Link, Allowed::LINK), INTO, CHOOSE),
+            ),
+            (
+                "a segment can't go to a server",
+                drag(PathBar, ROW)
+                    .folders(Folders::All)
+                    .to(DestKind::Remote, "sftp://u@h"),
+                refuses(Some(NO_TARGET)),
+            ),
+            (
+                "a segment into the folder it is in: nothing",
+                drag(PathBar, ROW).folders(Folders::All).useless(),
+                refuses(Some(NO_TARGET)),
+            ),
+            (
+                "a segment into a folder inside it: nothing",
+                drag(PathBar, ROW).folders(Folders::All).into_itself(),
+                refuses(Some(NO_TARGET)),
+            ),
+            (
+                "a segment on another segment, which springs",
+                drag(PathBar, folder(Role::Crumb { current: false })).folders(Folders::All),
+                takes(LINK, INTO, SHORTCUTS).springs(SpringAction::Open),
+            ),
+            (
+                "a segment on the Recycle Bin isn't recycled",
+                drag(PathBar, Target::RecycleBin).folders(Folders::All),
+                refuses(Some(NO_TARGET)),
+            ),
+            (
+                "a segment joins the shelf",
+                drag(PathBar, Target::Shelf).folders(Folders::All),
+                takes(Op::AddToShelf, Highlight::AddTo, ADD_TO_SHELF),
+            ),
+            (
+                "a segment joins the favorites",
+                drag(PathBar, Target::FavoritesGap).folders(Folders::All),
+                insert(Insert::Here),
+            ),
+            (
+                "a segment opens a program with its folder",
+                drag(PathBar, PROGRAM).folders(Folders::All),
+                takes(Op::OpenWith, INTO, OPEN_WITH),
+            ),
+            (
+                "a segment goes on in Windows as a shortcut first, or a copy for a console",
+                drag(PathBar, Target::Outside).folders(Folders::All),
+                quiet(Op::HandOut {
+                    offers: COPY_OR_LINK,
+                    prefer_links: true,
+                }),
+            ),
+            (
+                "a segment goes on with no move with Shift too",
+                drag(PathBar, Target::Outside).folders(Folders::All).shift(),
+                quiet(Op::HandOut {
+                    offers: COPY_OR_LINK,
+                    prefer_links: true,
+                }),
+            ),
             (
                 "bin items go on in Windows as a move only",
                 drag(Recycled, Target::Outside),
@@ -2174,6 +2329,7 @@ mod tests {
                         moves: true,
                         links: false,
                     },
+                    prefer_links: false,
                 }),
             ),
         ]
@@ -2278,6 +2434,7 @@ mod tests {
         let sources = [
             Source::Files,
             Source::Shelf,
+            Source::PathBar,
             Source::External,
             Source::Virtual,
             Source::Shell,

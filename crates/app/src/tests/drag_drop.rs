@@ -1493,3 +1493,119 @@ fn the_drop_menu_lists_the_folders_drop_handlers(cx: &mut TestAppContext) {
     assert_eq!(*shell.shell_invoked.lock(), [(200, 3)]);
     assert!(shell.ops().is_empty(), "nothing moved or copied by Arke");
 }
+
+/// Picks up the path bar's segment `crumb` (the drag starts once the pointer has moved a little).
+fn pick_up_crumb(crumb: &'static str, cx: &mut VisualTestContext) -> gpui::Point<gpui::Pixels> {
+    use gpui::{Modifiers, MouseButton, point, px};
+    let start = cx.debug_bounds(crumb).expect("segment drawn").center();
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(
+        start + point(px(30.), px(4.)),
+        Some(MouseButton::Left),
+        Modifiers::none(),
+    );
+    cx.run_until_parked();
+    cx.update(|_, cx| assert!(cx.has_active_drag(), "the segment is dragged"));
+    start
+}
+
+/// A path bar segment dragged out of the window hands its folder to Windows as a shortcut first
+/// (or a copy, which a console takes for its path), never a move, whatever the keys.
+#[gpui::test]
+fn a_path_bar_segment_goes_out_as_a_shortcut(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, point, px};
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, nested_folders(), Arc::clone(&shell), r"C:\r\1\2\3");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\r\1\2\3"));
+    cx.run_until_parked();
+
+    // "1", the third segment after the drive and "r".
+    let start = pick_up_crumb("crumb-2", cx);
+    wait_for_drag_image(cx);
+    assert!(shell.dragged_out.lock().is_empty(), "still Arke's own drag");
+    cx.simulate_mouse_move(
+        point(px(-20.), start.y),
+        Some(MouseButton::Left),
+        Modifiers::shift(),
+    );
+    cx.run_until_parked();
+    assert_eq!(*shell.dragged_out.lock(), [vec![PathBuf::from(r"C:\r\1")]]);
+    assert_eq!(
+        *shell.dragged_out_offers.lock(),
+        [crate::shell::DragOffers {
+            copy: true,
+            moves: false,
+            links: true,
+            prefer_links: true,
+        }],
+        "a shortcut first, a copy for programs that take only that, never a move (Shift held)"
+    );
+    assert_eq!(
+        *shell.dragged_images.lock(),
+        [Some((PathBuf::from(r"C:\r\1"), 1))],
+        "Windows' icon for the folder"
+    );
+    cx.update(|_, cx| assert!(!cx.has_active_drag(), "Arke's own drag should have ended"));
+    assert!(shell.ops().is_empty(), "nothing moved or copied");
+    assert_eq!(
+        view.update(cx, |v, _| v.current_path().map(Path::to_path_buf)),
+        Some(PathBuf::from(r"C:\r\1\2\3")),
+        "the press didn't open the segment's folder"
+    );
+}
+
+/// A path bar segment let go on a folder in the list does nothing: every folder there is inside
+/// the segment's folder. With Shift too: the folder being browsed is never moved.
+#[gpui::test]
+fn a_path_bar_segment_on_a_folder_inside_it_does_nothing(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, point, px};
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, nested_folders(), Arc::clone(&shell), r"C:\r\1\2");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\r\1\2"));
+    cx.run_until_parked();
+
+    // "r", onto the list's first row, the folder "3".
+    pick_up_crumb("crumb-1", cx);
+    let (bounds, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
+    let on_row = point(bounds.left() + px(60.), bounds.top() + row * 0.5);
+    cx.simulate_mouse_move(on_row, Some(MouseButton::Left), Modifiers::shift());
+    cx.simulate_mouse_up(on_row, MouseButton::Left, Modifiers::shift());
+    cx.run_until_parked();
+    cx.update(|_, cx| assert!(!cx.has_active_drag(), "the drag is over"));
+    assert!(shell.ops().is_empty(), "nothing moved or copied");
+    assert!(shell.shortcuts_made.lock().is_empty(), "no shortcut");
+    assert!(shell.dragged_out.lock().is_empty(), "it stayed in Arke");
+}
+
+/// A path bar segment let go on the favorites' heading joins the favorites there, as a folder
+/// from the list does.
+#[gpui::test]
+fn a_path_bar_segment_joins_the_favorites(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, point, px};
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, nested_folders(), Arc::clone(&shell), r"C:\r\1\2");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\r\1\2"));
+    cx.run_until_parked();
+
+    pick_up_crumb("crumb-2", cx);
+    let heading = cx
+        .debug_bounds("pin-list-label")
+        .expect("the favorites' heading drawn")
+        .center();
+    cx.simulate_mouse_move(heading, Some(MouseButton::Left), Modifiers::none());
+    cx.run_until_parked();
+    let at = heading + point(px(1.), px(0.));
+    cx.simulate_mouse_move(at, Some(MouseButton::Left), Modifiers::none());
+    cx.run_until_parked();
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(
+        settings(cx).pinned.first(),
+        Some(&PathBuf::from(r"C:\r\1")),
+        "the segment's folder goes first"
+    );
+    assert!(shell.ops().is_empty(), "nothing moved or copied");
+}

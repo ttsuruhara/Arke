@@ -198,13 +198,7 @@ fn hand_drag_to_windows(
     // leaving the window, with the keys held as it leaves.
     let offers = pending
         .offers(window.modifiers())
-        .map_or(crate::shell::DragOffers::ALL, |a| {
-            crate::shell::DragOffers {
-                copy: a.copy,
-                moves: a.moves,
-                links: a.links,
-            }
-        });
+        .unwrap_or(crate::shell::DragOffers::ALL);
     // Keep Arke's drag alive (just hidden) so it can resume if the cursor comes back.
     cx.set_global(crate::explorer::DraggingOutside);
     window.refresh();

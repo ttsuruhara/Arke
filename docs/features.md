@@ -33,6 +33,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   down) come back with their tabs. A window you close while others stay open isn't kept.
 - The › before the drive in the path bar jumps to Home, Documents, any drive or a network share you
   opened; the ⌄ at its end lists the folders you visited last.
+- Drag a part of the path bar to hand its folder on, as in File Explorer's address bar: other
+  programs get its path, the desktop and File Explorer a shortcut (a copy only with Ctrl), and it
+  joins the favorites or the shelf. The drag never moves the folder.
 - Swipe with two fingers on a touchpad to go back and forward, pinch to size the icons.
 
 ## Arrange the window
