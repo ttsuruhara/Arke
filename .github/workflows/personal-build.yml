@@ -1,5 +1,7 @@
-# Personal build for this fork: run by hand from the Actions tab, then download arke.exe from the
-# run's Artifacts. Not part of the original repository's workflows, so it doesn't conflict with them.
+# Personal build for this fork: run by hand from the Actions tab. It builds arke.exe, keeps it as
+# the run's artifact and publishes it as a pre-release (tag personal-YYYY-MM-DD-<sha>, never v*,
+# so the original repository's release workflow is not triggered). Not part of the original
+# repository's workflows, so it doesn't conflict with them.
 name: personal build
 
 on:
@@ -20,9 +22,42 @@ jobs:
           shared-key: personal-build
       - name: build
         run: cargo build --release --locked -p arke-app --bin arke
+      - name: checksum
+        shell: bash
+        run: |
+          mkdir -p out
+          cp target/release/arke.exe out/arke.exe
+          (cd out && sha256sum arke.exe > arke.exe.sha256)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: arke-${{ github.sha }}
-          path: target/release/arke.exe
+          path: out/
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: arke-${{ github.sha }}
+          path: out
+      - name: publish pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          short="${SHA:0:7}"
+          tag="personal-$(TZ=Asia/Tokyo date +%Y-%m-%d)-${short}"
+          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$tag" out/arke.exe out/arke.exe.sha256 --repo "$REPO" --clobber
+          else
+            gh release create "$tag" out/arke.exe out/arke.exe.sha256 \
+              --repo "$REPO" --target "$SHA" --prerelease \
+              --title "Personal build $(TZ=Asia/Tokyo date +%Y-%m-%d) (${short})" \
+              --notes "Personal build of ${short} from this fork's main. Not an official Arke release."
+          fi
