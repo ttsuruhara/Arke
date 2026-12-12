@@ -6,9 +6,11 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use arke_core::folder_handler::{self, BackupStore, FileBackup, Registry, VerbMode};
 use gpui::{App, Entity};
+use parking_lot::Mutex;
 
 use super::machine_class;
 use crate::settings::SettingsStore;
@@ -222,34 +224,67 @@ fn allowed_here(is_set: impl Fn(&str) -> bool) -> bool {
     !is_set("ARKE_TAKEOVER_TEST_ROOT") && !is_set("ARKE_NO_FOLDER_HANDLER")
 }
 
+/// How long quitting waits for a sync that is under way before it hands the folders back: the
+/// COM check takes up to five seconds (`folder_com::CHECK_TIMEOUT`), the registry a moment.
+const RELEASE_WAIT: Duration = Duration::from_secs(6);
+
 /// Follows the setting for the rest of the run. The registry work happens on its own thread; only
 /// the latest wish counts. At startup with the setting on, the registration is verified and
 /// repaired (an exe that moved, a COM class that starts no Arke), with it off a leftover
 /// registration is undone.
-pub(crate) fn follow_setting(store: &Entity<SettingsStore>, handler: Handler, cx: &mut App) {
+///
+/// With `release_on_quit` (the resident Arke), quitting hands folders back to File Explorer: the
+/// registration is put back as it was before Arke, the setting stays on, and the next start
+/// registers again. So folders open in File Explorer while Arke isn't running, rather than through
+/// a COM class that has to start it (which some PCs answer with "Class not registered").
+pub(crate) fn follow_setting(
+    store: &Entity<SettingsStore>,
+    handler: Handler,
+    release_on_quit: bool,
+    cx: &mut App,
+) {
     let (tx, rx) = flume::unbounded::<(bool, bool)>();
     let handler = Arc::new(handler);
-    crate::platform::spawn_thread("folder-handler", move || {
-        // What the last sync made of the setting; `None` before the first, at startup.
-        let mut last: Option<bool> = None;
-        while let Ok(mut wanted) = rx.recv() {
-            while let Ok(newer) = rx.try_recv() {
-                wanted = newer;
+    let syncs = Arc::new(Mutex::new(Syncs::default()));
+    {
+        let handler = Arc::clone(&handler);
+        let syncs = Arc::clone(&syncs);
+        crate::platform::spawn_thread("folder-handler", move || {
+            while let Ok(mut wanted) = rx.recv() {
+                while let Ok(newer) = rx.try_recv() {
+                    wanted = newer;
+                }
+                // Held for the whole sync, so quitting waits for it to finish.
+                let mut syncs = syncs.lock();
+                if syncs.stopped {
+                    break;
+                }
+                if syncs.last.is_none() && wanted.0 {
+                    handler.repair_com_server();
+                }
+                handler.sync(wanted.0, wanted.1);
+                // The per-user registration first; then, on a thread of its own as it may wait
+                // for an approval prompt, the machine-wide class.
+                if let Some(job) = machine_class::job_after(syncs.last, wanted.0)
+                    && let Some(jobs) = &handler.machine_jobs
+                {
+                    let _ = jobs.send(job);
+                }
+                syncs.last = Some(wanted.0);
             }
-            if last.is_none() && wanted.0 {
-                handler.repair_com_server();
-            }
-            handler.sync(wanted.0, wanted.1);
-            // The per-user registration first; then, on a thread of its own as it may wait for
-            // an approval prompt, the machine-wide class.
-            if let Some(job) = machine_class::job_after(last, wanted.0)
-                && let Some(jobs) = &handler.machine_jobs
-            {
-                let _ = jobs.send(job);
-            }
-            last = Some(wanted.0);
-        }
-    });
+        });
+    }
+    if release_on_quit {
+        // Every way the resident Arke ends normally goes through here: the notification area's
+        // Quit, `arke --quit`, the last window closed without "Keep running in background", an
+        // update, Windows signing out or shutting down. On this thread, before the process ends;
+        // the registry work takes a moment.
+        cx.on_app_quit(move |_| {
+            release(&handler, &syncs);
+            async {}
+        })
+        .detach();
+    }
     let mut applied: Option<(bool, bool)> = None;
     let mut follow = move |store: &SettingsStore| {
         // Before settings load the values are defaults.
@@ -267,6 +302,30 @@ pub(crate) fn follow_setting(store: &Entity<SettingsStore>, handler: Handler, cx
     follow(store.read(cx));
     cx.observe(store, move |store, cx| follow(store.read(cx)))
         .detach();
+}
+
+/// What the folder-handler thread and quitting share.
+#[derive(Default)]
+struct Syncs {
+    /// What the last sync made of the setting; `None` before the first, at startup.
+    last: Option<bool>,
+    /// Set once Arke quits: no sync after that, so none registers again behind the release.
+    stopped: bool,
+}
+
+/// Arke is quitting: puts back what Arke registered, if anything, and stops the syncs (waiting up
+/// to [`RELEASE_WAIT`] for one under way). The setting and the machine-wide class stay as they
+/// are; the class names nothing once the folder verbs are File Explorer's again.
+fn release(handler: &Handler, syncs: &Mutex<Syncs>) {
+    let Some(mut syncs) = syncs.try_lock_for(RELEASE_WAIT) else {
+        log::warn!("folder handler: a registration is still being written, left as it is");
+        return;
+    };
+    if matches!(handler.backup.load(), Ok(Some(_))) {
+        log::info!("folder handler: quitting, folders open in File Explorer until Arke starts");
+        handler.restore();
+    }
+    syncs.stopped = true;
 }
 
 /// Keeps the registration in step with the setting ([`follow_setting`]) in every Arke that runs,
@@ -291,7 +350,7 @@ pub(crate) fn follow_registration(store: &Entity<SettingsStore>, resident: bool,
     } else {
         handler
     };
-    follow_setting(store, handler, cx);
+    follow_setting(store, handler, resident, cx);
 }
 
 /// Who the registry says handles folders and Win+E now, and whether Windows sends Win+E straight
@@ -443,6 +502,7 @@ mod tests {
                     Arc::clone(&backup) as Arc<dyn BackupStore>,
                     exe.clone(),
                 ),
+                false,
                 cx,
             );
             store
@@ -791,6 +851,7 @@ mod tests {
                     Arc::clone(&backup) as Arc<dyn BackupStore>,
                     PathBuf::from(r"E:\New\arke.exe"),
                 ),
+                false,
                 cx,
             );
         });
@@ -823,6 +884,7 @@ mod tests {
                     PathBuf::from(r"C:\Apps\Arke\arke.exe"),
                 )
                 .with_machine_jobs(jobs),
+                false,
                 cx,
             );
             store
@@ -913,9 +975,118 @@ mod tests {
                     Arc::clone(&backup) as Arc<dyn BackupStore>,
                     PathBuf::from(r"C:\Old\arke.exe"),
                 ),
+                false,
                 cx,
             );
         });
         wait_for(cx, "restored", || reg.snapshot().is_empty());
+    }
+
+    /// A handler for the fakes, for `C:\Apps\Arke\arke.exe`.
+    fn handler_for(reg: &Arc<MemoryRegistry>, backup: &Arc<MemoryBackup>) -> Handler {
+        Handler::new(
+            Arc::clone(reg) as Arc<dyn Registry>,
+            Arc::clone(backup) as Arc<dyn BackupStore>,
+            PathBuf::from(r"C:\Apps\Arke\arke.exe"),
+        )
+    }
+
+    /// Whether the folder verb runs `C:\Apps\Arke\arke.exe`.
+    fn registered(reg: &MemoryRegistry) -> bool {
+        reg.text(DIR_CMD, "")
+            .is_some_and(|t| t.contains(r"C:\Apps\Arke\arke.exe"))
+    }
+
+    /// The resident Arke hands folders back to File Explorer as it quits: what was there before is
+    /// back, the setting stays on, nothing registers again afterwards, and the next start takes
+    /// folders again.
+    #[gpui::test]
+    fn quitting_hands_folders_back_until_the_next_start(cx: &mut TestAppContext) {
+        let reg = Arc::new(MemoryRegistry::default());
+        let backup = Arc::new(MemoryBackup::default());
+        reg.put(DIR_CMD, "", r#""D:\Other\fm.exe" "%1""#);
+        let before = reg.snapshot();
+        let store = cx.update(|cx| {
+            let store = SettingsStore::global(cx);
+            store.update(cx, |s, cx| {
+                s.update(|st| st.open_folders_in_arke = true, cx);
+                s.mark_loaded(cx);
+            });
+            follow_setting(&store, handler_for(&reg, &backup), true, cx);
+            store
+        });
+        wait_for(cx, "registered", || registered(&reg));
+
+        cx.quit();
+        assert_eq!(
+            reg.snapshot(),
+            before,
+            "the other program's command is back"
+        );
+        assert!(backup.load().unwrap().is_none(), "the backup is used up");
+        assert!(
+            cx.update(|cx| store.read(cx).settings.open_folders_in_arke),
+            "the setting stays on"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(reg.snapshot(), before, "nothing registers after quitting");
+
+        // The next start, with the setting still on.
+        handler_for(&reg, &backup).sync(true, false);
+        assert!(registered(&reg));
+    }
+
+    /// Only the resident Arke hands folders back: one that is not resident leaves the
+    /// registration to it when it quits.
+    #[gpui::test]
+    fn an_arke_that_is_not_resident_leaves_the_registration_when_it_quits(cx: &mut TestAppContext) {
+        let reg = Arc::new(MemoryRegistry::default());
+        let backup = Arc::new(MemoryBackup::default());
+        cx.update(|cx| {
+            let store = SettingsStore::global(cx);
+            store.update(cx, |s, cx| {
+                s.update(|st| st.open_folders_in_arke = true, cx);
+                s.mark_loaded(cx);
+            });
+            follow_setting(&store, handler_for(&reg, &backup), false, cx);
+        });
+        wait_for(cx, "registered", || registered(&reg));
+        cx.quit();
+        assert!(registered(&reg));
+        assert!(backup.load().unwrap().is_some());
+    }
+
+    /// Quitting while a sync is under way (here held up in the COM check) waits for it, then puts
+    /// everything back, the COM class included.
+    #[gpui::test]
+    fn quitting_waits_for_a_sync_under_way(cx: &mut TestAppContext) {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let reg = Arc::new(MemoryRegistry::default());
+        let backup = Arc::new(MemoryBackup::default());
+        reg.put(DIR_CMD, "", r#""D:\Other\fm.exe" "%1""#);
+        let before = reg.snapshot();
+        let checking = Arc::new(AtomicBool::new(false));
+        let store = cx.update(|cx| {
+            let store = SettingsStore::global(cx);
+            store.update(cx, SettingsStore::mark_loaded);
+            let checking = Arc::clone(&checking);
+            let handler = handler_for(&reg, &backup).with_com_check(Arc::new(move || {
+                checking.store(true, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(300));
+                true
+            }));
+            follow_setting(&store, handler, true, cx);
+            store
+        });
+        cx.update(|cx| {
+            store.update(cx, |s, cx| {
+                s.update(|st| st.open_folders_in_arke = true, cx);
+            });
+        });
+        wait_for(cx, "the check started", || checking.load(Ordering::SeqCst));
+
+        cx.quit();
+        assert_eq!(reg.snapshot(), before, "put back after the sync finished");
+        assert!(backup.load().unwrap().is_none());
     }
 }

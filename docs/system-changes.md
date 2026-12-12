@@ -44,6 +44,13 @@ administrator). Declined, only those programs keep using File Explorer.
 put back exactly when you turn the setting off or run `arke --restore-explorer`. Turning it off or
 removing Arke asks to remove the COM class again.
 
+**While Arke isn't running.** When Arke quits (from the notification area, `arke --quit`, closing the
+last window without "Keep running in background", an update, or Windows signing out), it puts the
+previous folder handler back the same way, so folders open in File Explorer until Arke starts again;
+the setting stays on and the next start registers Arke again. Only if Arke ends without quitting (a
+crash, ending it in Task Manager) does the registration stay, until Arke starts again or you run
+`arke --restore-explorer`.
+
 Arke also keeps watching for new File Explorer windows for the cases the registration can't reach,
 such as `explorer.exe /select,...`. On PCs where Windows sends Win+E straight to File Explorer without
 asking the registration (a change Windows has been rolling out since late 2026), Arke takes Win+E with
