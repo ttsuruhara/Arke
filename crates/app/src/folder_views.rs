@@ -1063,11 +1063,10 @@ mod tests {
         assert_eq!(views.get(Path::new(r"C:\old")).unwrap().columns, None);
         assert_eq!(views.get(Path::new(r"C:\junk")).unwrap().columns, None);
         let odd = views.get(Path::new(r"C:\odd")).unwrap().columns.unwrap();
-        assert_eq!(odd.order[0], Col::Type, "the known column first");
         assert_eq!(
-            odd.order.iter().filter(|&&c| c == Col::Type).count(),
-            1,
-            "once"
+            odd.order,
+            crate::prefs::parse_order(&["type".to_owned()]),
+            "read as Settings reads `column_order`"
         );
         for col in Col::MOVABLE {
             assert_eq!(odd.shows(col), col == Col::Type, "{col:?}");

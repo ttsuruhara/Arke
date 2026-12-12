@@ -413,11 +413,20 @@ fn columns_shown_and_their_order_are_remembered_per_folder(cx: &mut TestAppConte
     let settings = |cx: &mut VisualTestContext| {
         cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.clone())
     };
+    // The header menu's switch for `col`, as a right-click on the header picks it.
+    let toggle = |view: &Entity<Explorer>, cx: &mut VisualTestContext, col: Col| {
+        cx.update(|window, cx| {
+            view.update(cx, |v, cx| {
+                v.open_header_menu(point(px(300.), px(60.)), window, cx);
+            });
+        });
+        run_command(view, cx, MenuCommand::ToggleColumn(col));
+    };
     let shared = header_names(&[Col::Name, Col::Modified, Col::Type, Col::Size]);
     assert_eq!(header_read(cx), shared);
 
-    run_command(&view, cx, MenuCommand::ToggleColumn(Col::Attributes));
-    run_command(&view, cx, MenuCommand::ToggleColumn(Col::Type));
+    toggle(&view, cx, Col::Attributes);
+    toggle(&view, cx, Col::Type);
     assert_eq!(
         header_read(cx),
         header_names(&[Col::Name, Col::Modified, Col::Attributes, Col::Size])
@@ -485,7 +494,7 @@ fn columns_shown_and_their_order_are_remembered_per_folder(cx: &mut TestAppConte
 
     // Memory off: the header menu switches a column for every folder, and nothing is remembered.
     change_settings(cx, |st| st.remember_folder_views = false);
-    run_command(&view, cx, MenuCommand::ToggleColumn(Col::Attributes));
+    toggle(&view, cx, Col::Attributes);
     assert!(settings(cx).show_attributes);
     assert_eq!(remembered(cx, r"C:\a"), None);
 }
