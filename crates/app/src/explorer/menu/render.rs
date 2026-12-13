@@ -383,11 +383,15 @@ impl Explorer {
     fn render_action_row(
         menu: &ContextMenu,
         level: usize,
+        row: usize,
         items: &[MenuItem],
         lit: Option<usize>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // An id of its own, as a level can have two rows of buttons (the view row, personal
+        // fork): their buttons' ids are then told apart.
         div()
+            .id(("menu-action-row", row))
             .mx(theme::s_4())
             .flex()
             .gap(theme::s_2())
@@ -397,7 +401,7 @@ impl Explorer {
                 div()
                     .id(("menu-action", ix))
                     .debug_selector(move || format!("menu-action-{command:?}"))
-                    .a11y_menu_item(item.label.clone(), enabled, false, lit == Some(ix))
+                    .a11y_menu_item(item.label.clone(), enabled, item.checked, lit == Some(ix))
                     .flex_1()
                     .py(theme::s_6())
                     .flex()
@@ -423,6 +427,11 @@ impl Explorer {
                             ))
                     })
                     .when(!enabled, |d| d.text_color(theme::text_disabled()))
+                    // The current view on the view row (personal fork): the accent's wash, as a
+                    // selected row, with the label in the text color.
+                    .when(item.checked, |d| {
+                        d.bg(theme::signal_wash()).text_color(theme::text())
+                    })
                     // The keyboard's highlight, as on a row.
                     .when(lit == Some(ix), |d| {
                         d.bg(theme::wash_strong()).text_color(theme::text())
@@ -440,10 +449,12 @@ impl Explorer {
                             .flex_none()
                             .size(theme::icon())
                             .child(svg().path(glyph.path()).size(theme::icon()).text_color(
-                                if enabled {
-                                    theme::text()
-                                } else {
+                                if !enabled {
                                     theme::text_disabled()
+                                } else if item.checked {
+                                    theme::signal()
+                                } else {
+                                    theme::text()
                                 },
                             ))
                             .children(
@@ -604,6 +615,7 @@ impl Explorer {
             return Self::render_action_row(
                 menu,
                 level,
+                ix,
                 items,
                 highlighted.then_some(menu.action),
                 cx,
@@ -757,12 +769,23 @@ impl Explorer {
     }
 }
 
-/// Where the part of a level that stays in view while its rows scroll begins: the row of icon
-/// buttons at the end of its entries and the separator before it, drawn below the rows or, turned
-/// round, above them (`ContextMenu::icon_row_on_top`). `entries.len()` when it has none.
+/// Where the part of a level that stays in view while its rows scroll begins: the rows of icon
+/// buttons at the end of its entries (the view row and the edit buttons, personal fork) and the
+/// separator before them, drawn below the rows or, turned round, above them
+/// (`ContextMenu::icon_row_on_top`). `entries.len()` when it has none.
 pub(super) const fn footer_start(entries: &[MenuEntry]) -> usize {
     match entries {
-        [.., MenuEntry::Separator, MenuEntry::Actions(_)] => entries.len() - 2,
+        [
+            ..,
+            MenuEntry::Separator,
+            MenuEntry::Actions(_),
+            MenuEntry::Actions(_),
+        ] => entries.len() - 3,
+        [
+            ..,
+            MenuEntry::Actions(_) | MenuEntry::Separator,
+            MenuEntry::Actions(_),
+        ] => entries.len() - 2,
         [.., MenuEntry::Actions(_)] => entries.len() - 1,
         _ => entries.len(),
     }
@@ -815,17 +838,19 @@ fn menu_a11y_label(menu: &ContextMenu) -> SharedString {
 fn menu_a11y_items(menu: &ContextMenu) -> Vec<AnyElement> {
     let level = menu.open.len();
     let mut items = Vec::new();
-    let mut buttons = Vec::new();
+    // One list per row of buttons, in the order of the entries.
+    let mut button_rows: Vec<Vec<AnyElement>> = Vec::new();
     for (ix, entry) in menu.level(level).iter().enumerate() {
         if let MenuEntry::Actions(actions) = entry {
+            let mut buttons = Vec::new();
             for (ax, item) in actions.iter().enumerate() {
                 buttons.push(
                     div()
-                        .id(("menu-a11y-action", ax))
+                        .id(("menu-a11y-action", ix * LEVEL_STRIDE + ax))
                         .a11y_menu_item(
                             item.label.clone(),
                             item.enabled,
-                            false,
+                            item.checked,
                             menu.highlighted == Some(ix) && menu.action == ax,
                         )
                         .when_some(item.shortcut, StatefulInteractiveElement::aria_keyshortcuts)
@@ -835,6 +860,7 @@ fn menu_a11y_items(menu: &ContextMenu) -> Vec<AnyElement> {
                         .into_any_element(),
                 );
             }
+            button_rows.push(buttons);
         } else if let Some(parts) = RowParts::of(entry) {
             items.push(
                 div()
@@ -857,7 +883,13 @@ fn menu_a11y_items(menu: &ContextMenu) -> Vec<AnyElement> {
             );
         }
     }
-    if menu.icon_row_on_top(level) {
+    // Told where they are drawn: turned round with the footer when it is on top.
+    let on_top = menu.icon_row_on_top(level);
+    if on_top {
+        button_rows.reverse();
+    }
+    let mut buttons: Vec<AnyElement> = button_rows.into_iter().flatten().collect();
+    if on_top {
         buttons.append(&mut items);
         buttons
     } else {

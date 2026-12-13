@@ -933,6 +933,18 @@ fn check_menu(
             let key = n.json()["aria"]["access_key"].as_str();
             key.filter(|k| !k.is_empty()).map(str::to_owned)
         };
+        // The file menu's view switcher under the edit buttons (personal fork) has no letters,
+        // as they would take the rows' or the edit buttons'; the arrows reach it, Up from the
+        // first row and then Left and Right (`popup_menus`,
+        // docs/fork/context-menu-view-switcher.md).
+        let view_row = [
+            t!("menu.view_details"),
+            t!("view.icons"),
+            t!("settings.view_columns"),
+            t!("view.photos"),
+        ];
+        let keyless = |n: &Node<'_>| view_row.iter().any(|label| n.label() == &**label);
+        let all: Vec<Node<'_>> = all.into_iter().filter(|n| !keyless(n)).collect();
         // A menu with access keys (a Windows menu's underlined letters) has one on every item.
         if all.iter().any(|n| access(n).is_some()) {
             for item in all.iter().filter(|n| access(n).is_none()) {

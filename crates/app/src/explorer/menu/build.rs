@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use arke_core::archive::{archive_kind, folder_name_for};
-use gpui::{Context, MouseDownEvent, Pixels, Point, Window, point};
+use gpui::{Context, MouseDownEvent, Pixels, Point, SharedString, Window, point};
 use rust_i18n::t;
 
 use super::access::{Cues, add_rows, own_access};
@@ -440,6 +440,42 @@ impl Explorer {
         }
     }
 
+    /// The view switcher of the toolbar as a row of icon buttons: Details, Icons, Columns and the
+    /// photo wall, the current one lit (personal fork). It sits under a selection's edit buttons
+    /// and is the background menu's only icon row; both are at the end of the entries, on the
+    /// pointer's side when drawn (`ContextMenu::icon_row_on_top`). No access keys: the View
+    /// submenu has them, and the buttons' letters would take ones the rows use.
+    fn view_switch_row(&self) -> MenuEntry {
+        use MenuCommand as C;
+        let mode = self.view_mode;
+        let button = |label: SharedString, command: MenuCommand, on: bool| MenuItem {
+            checked: on,
+            ..action(label, command, true)
+        };
+        MenuEntry::Actions(vec![
+            button(
+                t!("menu.view_details").into(),
+                C::ViewDetails,
+                mode == ViewMode::Details,
+            ),
+            button(
+                t!("view.icons").into(),
+                C::ViewIcons,
+                mode == ViewMode::Icons,
+            ),
+            button(
+                t!("settings.view_columns").into(),
+                C::ViewColumns,
+                mode == ViewMode::Columns,
+            ),
+            button(
+                t!("view.photos").into(),
+                C::ViewPhotos,
+                mode == ViewMode::Photos,
+            ),
+        ])
+    }
+
     /// Split view's synchronized browsing and compare as menu rows, checked while on, after a
     /// separator. A pinned tab has no synchronized browsing.
     fn dual_toggle_items(&self) -> Vec<MenuEntry> {
@@ -600,6 +636,8 @@ impl Explorer {
                 MenuEntry::Separator,
                 // Windows background menu: New (file types), Open in Terminal, third-party items.
                 more_options(),
+                MenuEntry::Separator,
+                self.view_switch_row(),
             ]);
             // Redo, right under Undo, only when there is something to redo.
             if let Some(label) = redo {
@@ -841,6 +879,8 @@ impl Explorer {
             MenuEntry::Separator,
             more_options(),
             MenuEntry::Separator,
+            // Drawn under the edit buttons, which are nearest the pointer.
+            self.view_switch_row(),
             MenuEntry::Actions(
                 new_folder
                     .into_iter()
@@ -1099,8 +1139,22 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
         MenuEntry::Submenu { shell: true, .. } => Some("more_options"),
         // "New" is a basic entry: always shown.
         MenuEntry::Submenu { key, .. } => (*key).filter(|k| *k != "new"),
+        // The view row goes with the View submenu (personal fork).
+        MenuEntry::Actions(items) if is_view_row(items) => Some("view"),
         MenuEntry::Actions(_) | MenuEntry::Separator => None,
     }
+}
+
+/// Whether an icon row is the view switcher's (`Explorer::view_switch_row`).
+pub(super) fn is_view_row(items: &[MenuItem]) -> bool {
+    use MenuCommand as C;
+    !items.is_empty()
+        && items.iter().all(|i| {
+            matches!(
+                i.command,
+                C::ViewDetails | C::ViewIcons | C::ViewColumns | C::ViewPhotos
+            )
+        })
 }
 
 /// Where an entry goes in the order set in Settings › Context menu (`menu_order.rs`): its key

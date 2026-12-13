@@ -1837,6 +1837,17 @@ fn icon_labels() -> [String; 4] {
     ["menu.cut", "menu.copy", "menu.rename", "menu.delete"].map(|key| t!(key).to_string())
 }
 
+/// The labels of the view row's buttons (personal fork), in order.
+fn view_labels() -> [String; 4] {
+    [
+        "menu.view_details",
+        "view.icons",
+        "settings.view_columns",
+        "view.photos",
+    ]
+    .map(|key| t!(key).to_string())
+}
+
 /// The highlighted row after pressing `keys`.
 fn after_keys(cx: &mut VisualTestContext, keys: &str) -> String {
     cx.simulate_keystrokes(keys);
@@ -1924,7 +1935,7 @@ fn the_icon_row_is_at_the_top_when_the_menu_opens_down_and_at_the_bottom_when_up
         }
         orders.push(
             told.into_iter()
-                .filter(|l| !icon_labels().contains(l))
+                .filter(|l| !icon_labels().contains(l) && !view_labels().contains(l))
                 .collect::<Vec<_>>(),
         );
         cx.simulate_keystrokes("escape");
@@ -1996,11 +2007,13 @@ fn the_icon_row_stays_put_when_the_menu_grows_and_is_placed_again(cx: &mut TestA
     );
 }
 
-/// The icon row is reached with the arrows (#795) past the end of the rows it is drawn at
-/// (#671). Opened down from the pointer it is at the top: Up from the first row enters it, Left
-/// and Right move along it and stop at its ends, Up from it comes round to the last row and Down
-/// goes to the first, Down from the last row comes round to the first, past it, and Enter presses
-/// the button a screen reader is told is focused. Down from nothing still goes to the first row.
+/// The arrow keys reach the icon rows from the rows next to them, as they are drawn (#795,
+/// #671). Opened down from the pointer they are at the top, the view row (personal fork) between
+/// the rows and the edit buttons: Up from the first row enters the view row, Up from it goes to
+/// the edit buttons, Left and Right move along a row and stop at its ends, Up from the edit
+/// buttons comes round to the last row and Down goes back to the view row, Down from the last
+/// row comes round to the first, past them, and Enter presses the button a screen reader is told
+/// is focused. Down from nothing still goes to the first row.
 #[gpui::test]
 fn the_arrow_keys_reach_the_icon_row_above_the_first_row(cx: &mut TestAppContext) {
     crate::popup::set_test_monitors(one_monitor(ScreenRect::new(0, 0, 4000, 4000)));
@@ -2017,9 +2030,30 @@ fn the_arrow_keys_reach_the_icon_row_above_the_first_row(cx: &mut TestAppContext
     );
     let first = after_keys(cx, "down");
     let [cut, copy, rename, delete] = icon_labels();
+    let [details, icons_view, _, photos] = view_labels();
     let icons = [&cut, &copy, &rename, &delete];
-    assert!(!first.is_empty() && !icons.contains(&&first), "{first}");
-    assert_eq!(after_keys(cx, "up"), cut, "Up from the first row enters it");
+    let views = view_labels();
+    assert!(
+        !first.is_empty() && !icons.contains(&&first) && !views.contains(&first),
+        "{first}"
+    );
+    assert_eq!(
+        after_keys(cx, "up"),
+        details,
+        "Up from the first row enters the view row"
+    );
+    assert_eq!(after_keys(cx, "left"), details, "stops at the first button");
+    assert_eq!(after_keys(cx, "right"), icons_view);
+    assert_eq!(
+        after_keys(cx, "right right right"),
+        photos,
+        "stops at the last button"
+    );
+    assert_eq!(
+        after_keys(cx, "up"),
+        cut,
+        "Up from the view row: the edit buttons"
+    );
     assert_eq!(after_keys(cx, "left"), cut, "stops at the first button");
     assert_eq!(after_keys(cx, "right"), copy);
     assert_eq!(after_keys(cx, "right right"), delete);
@@ -2027,17 +2061,22 @@ fn the_arrow_keys_reach_the_icon_row_above_the_first_row(cx: &mut TestAppContext
     assert_eq!(after_keys(cx, "left"), rename);
     let last = after_keys(cx, "up");
     assert!(
-        !icons.contains(&&last) && last != first,
-        "Up from the icon row comes round to the last row: {last}"
+        !icons.contains(&&last) && !views.contains(&last) && last != first,
+        "Up from the edit buttons comes round to the last row: {last}"
     );
     assert_eq!(
         after_keys(cx, "down"),
         first,
-        "Down from the last row comes round to the first, past the icon row"
+        "Down from the last row comes round to the first, past the icon rows"
     );
-    assert_eq!(after_keys(cx, "up right"), copy);
-    assert_eq!(after_keys(cx, "down"), first, "Down from the icon row");
-    assert_eq!(after_keys(cx, "up right"), copy);
+    assert_eq!(after_keys(cx, "up up right"), copy);
+    assert_eq!(
+        after_keys(cx, "down"),
+        details,
+        "Down from the edit buttons"
+    );
+    assert_eq!(after_keys(cx, "down"), first, "Down from the view row");
+    assert_eq!(after_keys(cx, "up up right"), copy);
     assert!(shell.clipboard().is_none());
     cx.simulate_keystrokes("enter");
     // The copy goes through the shell off the UI thread: a busy machine gets there later.
@@ -2045,9 +2084,10 @@ fn the_arrow_keys_reach_the_icon_row_above_the_first_row(cx: &mut TestAppContext
     assert!(view.read_with(cx, |v, _| v.context_menu.open.is_none()));
 }
 
-/// Opened up, near the bottom of the screen, the icon row is at the bottom and the arrows reach
-/// it as before (#795): Down from the last row enters it, Up from the first row comes round to
-/// the last row, Up from the icon row goes back there and Down to the first row.
+/// Opened up, near the bottom of the screen, the icon rows are at the bottom and the arrows reach
+/// them as before (#795): Down from the last row enters the view row (personal fork), Down from
+/// it the edit buttons, Up from the first row comes round to the last row, Up from the view row
+/// goes back there and Down from the edit buttons to the first row.
 #[gpui::test]
 fn the_arrow_keys_reach_the_icon_row_below_the_last_row_when_the_menu_opens_up(
     cx: &mut TestAppContext,
@@ -2074,12 +2114,19 @@ fn the_arrow_keys_reach_the_icon_row_below_the_last_row_when_the_menu_opens_up(
         !icons.contains(&&last) && last != first,
         "Up from the first row comes round to the last row: {last}"
     );
+    let [details, ..] = view_labels();
     assert_eq!(
         after_keys(cx, "down"),
-        cut,
-        "Down from the last row enters it"
+        details,
+        "Down from the last row enters the view row"
     );
+    assert_eq!(after_keys(cx, "down"), cut, "Down from the view row");
     assert_eq!(after_keys(cx, "right"), copy);
-    assert_eq!(after_keys(cx, "up"), last, "Up from the icon row");
-    assert_eq!(after_keys(cx, "down down"), first, "Down from the icon row");
+    assert_eq!(after_keys(cx, "up"), details, "Up from the edit buttons");
+    assert_eq!(after_keys(cx, "up"), last, "Up from the view row");
+    assert_eq!(
+        after_keys(cx, "down down down"),
+        first,
+        "Down from the edit buttons"
+    );
 }

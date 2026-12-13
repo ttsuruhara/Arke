@@ -46,8 +46,21 @@ fn background_menu_new_text_file_and_more_options(cx: &mut TestAppContext) {
         "the shortcut stays on New folder"
     );
     cx.simulate_keystrokes("left");
+    // "Show more options" is the last row; the view row (personal fork) follows it, after a
+    // line, and is drawn on the pointer's side.
     let more_options = format!("{} ›", t!("menu.more_options"));
-    assert_eq!(labels.last(), Some(&more_options));
+    let view_row = format!(
+        "[{} {} {} {}]",
+        t!("menu.view_details"),
+        t!("view.icons"),
+        t!("settings.view_columns"),
+        t!("view.photos")
+    );
+    assert_eq!(
+        labels[labels.len() - 3..],
+        [more_options, "—".to_owned(), view_row],
+        "{labels:?}"
+    );
     wait_shell("background menu", || {
         !shell.background_menus.lock().is_empty()
     });
@@ -352,8 +365,8 @@ fn context_menu_items_selection_and_keyboard(cx: &mut TestAppContext) {
         "{labels:?}"
     );
     assert!(labels.contains(&t!("menu.extract_here").into_owned()));
-    // The bottom is a row of icon buttons (like the Windows 11 menu), with "Show more options"
-    // above it.
+    // The bottom is a row of icon buttons (like the Windows 11 menu), with the view row (personal
+    // fork) and "Show more options" above it.
     let icon_row = format!(
         "[{} {} {} {}]",
         t!("menu.cut"),
@@ -708,4 +721,52 @@ fn a_menu_taller_than_the_screen_scrolls(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let (_, offset) = panel(cx);
     assert!(offset < px(0.), "scrolled down to the last row: {offset:?}");
+}
+
+/// Personal fork: the menu of a file and the background menu have the toolbar's view switcher as
+/// a row of buttons, Details, Icons, Columns and Photos, the current view lit; a button switches
+/// the view, and the next menu lights the new one. Hiding "View" in Settings › Context menu hides
+/// it with the View submenu.
+#[gpui::test]
+fn the_menus_have_the_view_switcher_with_the_current_view_lit(cx: &mut TestAppContext) {
+    use crate::explorer::ViewMode;
+    use MenuCommand as C;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\m", vec![file("a.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\m");
+    wait_until(cx, &view, "load", loaded(r"C:\m"));
+    let row = |view: &Entity<Explorer>, cx: &mut VisualTestContext| {
+        view.update(cx, |v, _| {
+            v.context_menu
+                .open
+                .as_ref()
+                .expect("the menu is open")
+                .view_row_for_test()
+        })
+    };
+    let lit = |current: C| {
+        [C::ViewDetails, C::ViewIcons, C::ViewColumns, C::ViewPhotos]
+            .map(|c| (c, c == current))
+            .to_vec()
+    };
+    run_command(&view, cx, C::ViewDetails);
+    assert_eq!(view.read_with(cx, |v, _| v.view_mode), ViewMode::Details);
+
+    right_click(&view, cx, Some(0));
+    assert_eq!(row(&view, cx), lit(C::ViewDetails), "the file's menu");
+    run_command(&view, cx, C::ViewIcons);
+    assert_eq!(view.read_with(cx, |v, _| v.view_mode), ViewMode::Icons);
+    assert!(view.read_with(cx, |v, _| v.context_menu.open.is_none()));
+
+    right_click(&view, cx, None);
+    assert_eq!(row(&view, cx), lit(C::ViewIcons), "the background menu");
+    cx.simulate_keystrokes("escape");
+
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.menu_hidden = vec!["view".into()], cx);
+        });
+    });
+    right_click(&view, cx, None);
+    assert!(row(&view, cx).is_empty(), "hidden with View");
 }

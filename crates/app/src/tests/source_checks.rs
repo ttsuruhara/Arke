@@ -1565,6 +1565,7 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/explorer/menu.rs rows_scroll_for_test", DRAWN),
     ("app/explorer/menu.rs shell_submenu_for_test", INSIDE),
     ("app/explorer/menu.rs submenu_row_for_test", DRAWN),
+    ("app/explorer/menu.rs view_row_for_test", DRAWN),
     (
         "app/explorer/menu/archive.rs compress_done_for_test",
         OUTSIDE,

@@ -1118,13 +1118,14 @@ impl ContextMenu {
     }
 
     /// Test helper: the icon buttons of the innermost level, each with the text it draws and the
-    /// key shown beside its icon.
+    /// key shown beside its icon. The view row (personal fork) is left out: it has
+    /// [`Self::view_row_for_test`].
     #[cfg(test)]
     pub(crate) fn icon_row_for_test(&self) -> Vec<(String, Option<char>)> {
         self.level(self.open.len())
             .iter()
             .filter_map(|e| match e {
-                MenuEntry::Actions(items) => Some(items),
+                MenuEntry::Actions(items) if !build::is_view_row(items) => Some(items),
                 _ => None,
             })
             .flatten()
@@ -1133,6 +1134,21 @@ impl ContextMenu {
                     .map_or_else(|| i.label.clone(), |a| drawn_text(i.label.clone(), a).0);
                 (text.to_string(), button_key(i.access, self.cues))
             })
+            .collect()
+    }
+
+    /// Test helper: the view row's buttons at the top level (personal fork), each with whether
+    /// it is lit as the current view.
+    #[cfg(test)]
+    pub(crate) fn view_row_for_test(&self) -> Vec<(MenuCommand, bool)> {
+        self.level(0)
+            .iter()
+            .filter_map(|e| match e {
+                MenuEntry::Actions(items) if build::is_view_row(items) => Some(items),
+                _ => None,
+            })
+            .flatten()
+            .map(|i| (i.command, i.checked))
             .collect()
     }
 

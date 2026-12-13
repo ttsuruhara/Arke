@@ -22,54 +22,63 @@ const SPAWN_SLACK: i32 = 2;
 impl Explorer {
     /// Up and Down: the next row that can be picked, round the ends.
     ///
-    /// The icon row (#795) is entered past the end of the rows it is drawn at (#671): at the
-    /// bottom, Down from the last row enters it, and Up from the first row comes round to the
-    /// last row, "More options"; at the top, it is mirrored: Up from the first row enters it, and
-    /// Down from the last row comes round to the first. Either way Down from the icon row goes
-    /// to the first row and Up from it to the last, so from it the keys reach the rows they
-    /// reached before it could be reached.
+    /// The icon rows (#795) are entered past the end of the rows they are drawn at (#671): at the
+    /// bottom, Down from the last row enters them, and Up from the first row comes round to the
+    /// last row, "More options"; at the top, it is mirrored: Up from the first row enters them,
+    /// and Down from the last row comes round to the first. Among them the keys go as drawn: the
+    /// view row (personal fork) lies between the rows and the edit buttons. From the icon row
+    /// farthest from the rows, the key that goes on past it comes round to the rows: Down to the
+    /// first, Up to the last.
     fn move_highlight(&mut self, forward: bool, cx: &mut Context<Self>) {
         let Some(menu) = self.context_menu.open.as_mut() else {
             return;
         };
         let on_top = menu.icon_row_on_top(menu.open.len());
         let entries = menu.level(menu.open.len());
-        let rows: Vec<usize> = entries
+        let rows: Vec<(usize, Option<usize>)> = entries
             .iter()
             .enumerate()
             .filter(|(_, e)| e.selectable())
-            .map(|(ix, _)| ix)
+            .map(|(ix, _)| (ix, None))
             .collect();
-        // The icon row and its first button that can be pressed.
-        let icons = entries.iter().enumerate().find_map(|(ix, e)| match e {
-            MenuEntry::Actions(items) => items.iter().position(|i| i.enabled).map(|ax| (ix, ax)),
-            _ => None,
-        });
-        let on_icons = icons.is_some_and(|(ix, _)| menu.highlighted == Some(ix));
-        let pos = menu
-            .highlighted
-            .and_then(|h| rows.iter().position(|&ix| ix == h));
-        let next = match (on_icons, pos, forward) {
-            // From the icon row: Down to the first row, Up to the last.
-            (true, _, true) => rows.first().map(|&ix| (ix, None)),
-            (true, _, false) => rows.last().map(|&ix| (ix, None)),
-            // Down from the last row with the icon row below: into it, if there is one.
-            (false, Some(p), true) if !on_top && p + 1 == rows.len() => icons
-                .map(|(ix, ax)| (ix, Some(ax)))
-                .or_else(|| rows.first().map(|&ix| (ix, None))),
-            // Up from the first row with the icon row above: into it, if there is one.
-            (false, Some(0), false) if on_top => icons
-                .map(|(ix, ax)| (ix, Some(ax)))
-                .or_else(|| rows.last().map(|&ix| (ix, None))),
-            (false, Some(p), true) => Some((rows[(p + 1) % rows.len()], None)),
-            (false, Some(p), false) => Some((rows[(p + rows.len() - 1) % rows.len()], None)),
-            (false, None, true) => rows.first().map(|&ix| (ix, None)),
-            (false, None, false) => rows.last().map(|&ix| (ix, None)),
-        }
-        .or_else(|| icons.map(|(ix, ax)| (ix, Some(ax))));
-        let Some((ix, action)) = next else {
+        // The icon rows with a button that can be pressed, each with its first such button, in
+        // the order of the entries (the view row before the edit buttons).
+        let mut icons: Vec<(usize, Option<usize>)> = entries
+            .iter()
+            .enumerate()
+            .filter_map(|(ix, e)| match e {
+                MenuEntry::Actions(items) => items
+                    .iter()
+                    .position(|i| i.enabled)
+                    .map(|ax| (ix, Some(ax))),
+                _ => None,
+            })
+            .collect();
+        // Everything the keys stop at, top to bottom as drawn.
+        let drawn: Vec<(usize, Option<usize>)> = if on_top {
+            icons.reverse();
+            icons.iter().chain(&rows).copied().collect()
+        } else {
+            rows.iter().chain(&icons).copied().collect()
+        };
+        let (Some(&first), Some(&last)) = (drawn.first(), drawn.last()) else {
             return;
         };
+        let pos = menu
+            .highlighted
+            .and_then(|h| drawn.iter().position(|&(ix, _)| ix == h));
+        let len = drawn.len();
+        let next = match pos {
+            // Down from the last row with the icon rows above: round to the first row, past them.
+            Some(p) if forward && on_top && p + 1 == len => rows.first().copied().unwrap_or(first),
+            // Up from the first row with the icon rows below: round to the last row.
+            Some(0) if !forward && !on_top => rows.last().copied().unwrap_or(last),
+            Some(p) if forward => drawn[(p + 1) % len],
+            Some(p) => drawn[(p + len - 1) % len],
+            None if forward => rows.first().copied().unwrap_or(first),
+            None => rows.last().copied().unwrap_or(last),
+        };
+        let (ix, action) = next;
         menu.highlight_by_key(ix);
         menu.action = action.unwrap_or(0);
         cx.notify();
