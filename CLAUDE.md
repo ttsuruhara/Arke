@@ -14,6 +14,11 @@ README.md は本家のものではなく、フォーク用に書き直したも�
 - 既に行がある変更を直したときは、新しい行を足さずにその行を書き直してよい
 - 本家の取り込み([tools/merge-upstream.ps1](tools/merge-upstream.ps1))だけの変更では行を足さない
 
+## コミットメッセージ
+
+コミットの説明文(件名と本文)は日本語で書いてください。件名の先頭の種類(`feat:`、`fix:` など)は
+Conventional Commits のまま英語にします([tools/check-commit-msg.sh](tools/check-commit-msg.sh) が確かめるため)。
+
 ## その他の規約
 
 コードの規約は [CONTRIBUTING.md](CONTRIBUTING.md)、構成は
