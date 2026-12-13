@@ -1664,7 +1664,7 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         DRAWN,
     ),
     (
-        "app/workspace/settings_panel.rs hidden_input_for_test",
+        "app/workspace/settings_panel.rs color_input_for_test",
         REACHES,
     ),
     (

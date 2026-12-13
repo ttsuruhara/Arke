@@ -329,7 +329,12 @@ impl Explorer {
             .mr(theme::s_8())
             .overflow_hidden()
             .text_size(self.cell_fs())
-            .text_color(theme::text_muted())
+            // The search results' header keeps the theme's colors (fork).
+            .text_color(if self.search.mode {
+                theme::text_muted()
+            } else {
+                theme::header_text()
+            })
             // Moved with the list when it scrolls sideways (see `SideScroll`).
             .child(SideScroll {
                 child: row.into_any_element(),
@@ -350,7 +355,7 @@ impl Explorer {
             })
             .into_any_element();
         // The offset is clamped before anything reads it (see `SideScroll`).
-        SideScroll {
+        let header = SideScroll {
             child: header,
             handle: self.header_list(),
             seen: Rc::default(),
@@ -359,7 +364,20 @@ impl Explorer {
                 .cols
                 .map(|c| c.row + theme::list_inset() + layout::list_gutter()),
         }
-        .into_any_element()
+        .into_any_element();
+        // A chosen background fills the whole band, the margins too (fork); the search results'
+        // header keeps the list's.
+        match theme::header_bg_custom().filter(|_| !self.search.mode) {
+            Some(background) => div()
+                .debug_selector(|| "details-header-band".to_owned())
+                .flex()
+                .flex_col()
+                .flex_none()
+                .bg(background)
+                .child(header)
+                .into_any_element(),
+            None => header,
+        }
     }
 
     /// The Name column's header: the select-all checkbox, room for the icon (and the tree's
@@ -434,6 +452,9 @@ impl Explorer {
         let key = sort_column.and_then(|c| self.sort.key_of(c));
         let primary = key.is_some_and(|(ix, _)| ix == 0);
         let several = self.sort.key_count() > 1;
+        // A chosen text color is the names', arrows' and places' alike, sorted or not; the
+        // pointer then shows as a wash, not as brighter text (fork).
+        let chosen = theme::header_text_custom();
         // Sort direction: small arrow from the same icon set (up for ascending), and the key's
         // place when sorting by more than one column.
         let arrow = key.map(|(_, ascending)| {
@@ -441,7 +462,7 @@ impl Explorer {
                 .path(Icon::ChevronRight.path())
                 .size(theme::icon_sm())
                 .flex_none()
-                .text_color(theme::text_muted())
+                .text_color(chosen.unwrap_or_else(theme::text_muted))
                 .with_transformation(gpui::Transformation::rotate(gpui::radians(if ascending {
                     -std::f32::consts::FRAC_PI_2
                 } else {
@@ -452,7 +473,7 @@ impl Explorer {
             div()
                 .flex_none()
                 .text_size(theme::fs_11())
-                .text_color(theme::text_subtle())
+                .text_color(chosen.unwrap_or_else(theme::text_subtle))
                 .child((ix + 1).to_string())
         });
         let label: SharedString = col.label().into_owned().into();
@@ -465,14 +486,17 @@ impl Explorer {
             .h_full()
             .items_center()
             .gap(theme::s_4())
-            .when(key.is_some(), |d| d.text_color(theme::text()))
+            .when(key.is_some() && chosen.is_none(), |d| d.text_color(theme::text()))
             .when(primary, |d| d.font_weight(theme::FW_STRONG))
             .child(div().min_w_0().truncate().child(label.clone()))
             .children(arrow)
             .children(place)
             .when_some(sort_column, |d, column| {
                 d.cursor_pointer()
-                    .hover(|s| s.text_color(theme::text()))
+                    .hover(move |s| match chosen {
+                        Some(_) => s.bg(theme::wash()),
+                        None => s.text_color(theme::text()),
+                    })
                     .tooltip_below(t!("col.sort_hint").into_owned())
                     .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                         let sort = if e.modifiers().shift {
@@ -1081,11 +1105,19 @@ impl Explorer {
             .w(crate::theme::scaled_px(8.))
             .flex()
             .justify_center();
-        let line = div()
-            .w(px(1.))
-            .h(crate::theme::scaled_px(14.))
-            .my_auto()
-            .bg(theme::line());
+        let line = div().w(px(1.));
+        let line = match self.divider_at_rest(col) {
+            DividerAtRest::Short => line
+                .h(crate::theme::scaled_px(14.))
+                .my_auto()
+                .bg(theme::line()),
+            DividerAtRest::Full(color) => line
+                .debug_selector(move || format!("header-divider-{}", col.key()))
+                .h_full()
+                .child(crisp_line(color)),
+            // Still there for the pointer, which lights it up.
+            DividerAtRest::Hidden => line.h(crate::theme::scaled_px(14.)).my_auto(),
+        };
         let dragging = self.details.drag.is_some_and(|d| d.0 == col);
         Splitter::new(("col-resize", col as usize), gpui::CursorStyle::ResizeLeftRight)
             .look(Look::Subtle)
@@ -1118,6 +1150,54 @@ impl Explorer {
             }))
             .render(hit, line)
     }
+}
+
+/// What a header's divider shows while it isn't under the pointer or dragged.
+enum DividerAtRest {
+    /// The short line of the theme: the search results' header, and any with the lines off.
+    Short,
+    /// A line the header's height between two columns (fork:
+    /// `docs/fork/details-column-appearance.md`).
+    Full(gpui::Rgba),
+    /// Nothing: after the last column, where the lines leave the header open.
+    Hidden,
+}
+
+impl Explorer {
+    fn divider_at_rest(&self, col: Col) -> DividerAtRest {
+        if self.search.mode {
+            return DividerAtRest::Short;
+        }
+        match theme::header_divider() {
+            None => DividerAtRest::Short,
+            Some(_) if self.detail_columns().last().unwrap_or(Col::Name) == col => {
+                DividerAtRest::Hidden
+            }
+            Some(color) => DividerAtRest::Full(color),
+        }
+    }
+}
+
+/// One device pixel of `color` down the middle of where it is laid out, on the pixel grid so it
+/// stays sharp at any scale. Painted only: it takes no input.
+fn crisp_line(color: gpui::Rgba) -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let scale = window.scale_factor();
+            let x = (f32::from(bounds.center().x) * scale).floor() / scale;
+            let top = (f32::from(bounds.top()) * scale).round() / scale;
+            let bottom = (f32::from(bounds.bottom()) * scale).round() / scale;
+            window.paint_quad(gpui::fill(
+                gpui::Bounds::from_corners(
+                    gpui::point(px(x), px(top)),
+                    gpui::point(px(x + 1. / scale), px(bottom)),
+                ),
+                color,
+            ));
+        },
+    )
+    .size_full()
 }
 
 /// Explorer's shortcut arrow for symlinks and junctions: a small framed arrow over the icon's

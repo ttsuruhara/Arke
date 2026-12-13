@@ -1,0 +1,192 @@
+//! Colors the user may pick in place of the theme's own (fork): the name color of hidden items
+//! (`docs/fork/hidden-file-color.md`) and the Details header and its column dividers
+//! (`docs/fork/details-column-appearance.md`).
+
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use super::Accent;
+
+/// The theme's own color or a chosen one. Stored as a string: the theme's own as `"default"`
+/// (`"auto"` with `AUTO`, for a color the theme works out, such as the dividers'), a chosen one as
+/// `"#rrggbb"`, the same in every theme. Anything else falls back to the theme's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ColorChoice<const AUTO: bool = false> {
+    #[default]
+    Default,
+    /// 0xRRGGBB
+    Color(u32),
+}
+
+/// The name color of items with the Hidden attribute.
+pub(crate) type HiddenColor = ColorChoice;
+/// The Details header's background or text color.
+pub(crate) type HeaderColor = ColorChoice;
+/// The color of the lines between the Details header's columns.
+pub(crate) type DividerColor = ColorChoice<true>;
+
+impl<const AUTO: bool> ColorChoice<AUTO> {
+    /// The chosen color, `None` for the theme's own.
+    pub(crate) const fn color(self) -> Option<u32> {
+        match self {
+            Self::Default => None,
+            Self::Color(color) => Some(color & 0x00ff_ffff),
+        }
+    }
+
+    /// `color` as a choice: `None` is the theme's own.
+    pub(crate) const fn of(color: Option<u32>) -> Self {
+        match color {
+            None => Self::Default,
+            Some(color) => Self::Color(color & 0x00ff_ffff),
+        }
+    }
+
+    fn word() -> &'static str {
+        if AUTO { "auto" } else { "default" }
+    }
+}
+
+impl<const AUTO: bool> From<String> for ColorChoice<AUTO> {
+    fn from(text: String) -> Self {
+        Self::of(Accent::parse_hex(&text))
+    }
+}
+
+impl<const AUTO: bool> From<ColorChoice<AUTO>> for String {
+    fn from(color: ColorChoice<AUTO>) -> Self {
+        match color {
+            ColorChoice::Default => ColorChoice::<AUTO>::word().into(),
+            ColorChoice::Color(color) => Accent::hex(color).to_ascii_lowercase(),
+        }
+    }
+}
+
+impl<const AUTO: bool> Serialize for ColorChoice<AUTO> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&String::from(*self))
+    }
+}
+
+impl<'de, const AUTO: bool> Deserialize<'de> for ColorChoice<AUTO> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer).map(Self::from)
+    }
+}
+
+/// A switch that is on unless turned off. On its own type so a value this version can't read puts
+/// it back on, not off (`lenient` settings fall back to their type's default).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct OnByDefault(pub(crate) bool);
+
+impl Default for OnByDefault {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{DividerColor, HeaderColor, HiddenColor, OnByDefault};
+    use crate::settings::{Settings, parse_settings};
+
+    fn read(json: &[u8]) -> Settings {
+        parse_settings(json, Path::new("settings.json")).unwrap()
+    }
+
+    /// Settings without the key (new ones, or from before it) keep the theme's color, and save it
+    /// as `"default"`.
+    #[test]
+    fn a_missing_key_is_the_default_and_saves_as_default() {
+        let s = read(br#"{"show_hidden": true}"#);
+        assert_eq!(s.hidden_file_color, HiddenColor::Default);
+        assert_eq!(Settings::default().hidden_file_color, HiddenColor::Default);
+        let saved = serde_json::to_value(&s).unwrap();
+        assert_eq!(saved["hidden_file_color"], "default");
+    }
+
+    /// A color is kept as is and saved as six lowercase digits.
+    #[test]
+    fn a_color_round_trips_as_lowercase_hex() {
+        let s = read(br##"{"hidden_file_color": "#FFCC66"}"##);
+        assert_eq!(s.hidden_file_color, HiddenColor::Color(0x00ff_cc66));
+        assert_eq!(s.hidden_file_color.color(), Some(0x00ff_cc66));
+        let saved = serde_json::to_value(&s).unwrap();
+        assert_eq!(saved["hidden_file_color"], "#ffcc66");
+        let again = read(&serde_json::to_vec(&s).unwrap());
+        assert_eq!(again.hidden_file_color, HiddenColor::Color(0x00ff_cc66));
+    }
+
+    /// A value this version can't read (a word, a number) puts only this setting back to its
+    /// default: the others in the file still load.
+    #[test]
+    fn an_unreadable_value_resets_only_this_setting() {
+        for value in [r#""invalid""#, "123", "true", r##""#12GG34""##] {
+            let json = format!(
+                r#"{{"hidden_file_color": {value}, "show_hidden": true, "ui_scale": 120}}"#
+            );
+            let s = read(json.as_bytes());
+            assert_eq!(s.hidden_file_color, HiddenColor::Default, "{value}");
+            assert!(s.show_hidden, "{value}: the other settings load");
+            assert_eq!(s.ui_scale, 120, "{value}");
+        }
+    }
+
+    /// From before the Details header's colors: the theme's header, with the dividers on in their
+    /// automatic color. Saved as `"default"`, `true` and `"auto"`.
+    #[test]
+    fn the_header_starts_as_the_theme_draws_it_with_dividers_on() {
+        let s = read(br#"{"show_hidden": true}"#);
+        assert_eq!(s.detail_header_background, HeaderColor::Default);
+        assert_eq!(s.detail_header_foreground, HeaderColor::Default);
+        assert_eq!(s.detail_column_dividers, OnByDefault(true));
+        assert_eq!(s.detail_column_divider_color, DividerColor::Default);
+        let saved = serde_json::to_value(&s).unwrap();
+        assert_eq!(saved["detail_header_background"], "default");
+        assert_eq!(saved["detail_header_foreground"], "default");
+        assert_eq!(saved["detail_column_dividers"], true);
+        assert_eq!(saved["detail_column_divider_color"], "auto");
+    }
+
+    /// Each of the header's settings is read and saved on its own; turning the dividers off keeps
+    /// their color.
+    #[test]
+    fn the_header_settings_round_trip_on_their_own() {
+        let s = read(
+            br##"{"detail_header_background": "#30343B", "detail_header_foreground": "default",
+                 "detail_column_dividers": false, "detail_column_divider_color": "#ABCDEF"}"##,
+        );
+        assert_eq!(s.detail_header_background, HeaderColor::Color(0x0030_343b));
+        assert_eq!(s.detail_header_foreground, HeaderColor::Default);
+        assert_eq!(s.detail_column_dividers, OnByDefault(false));
+        assert_eq!(
+            s.detail_column_divider_color,
+            DividerColor::Color(0x00ab_cdef)
+        );
+        let again = read(&serde_json::to_vec(&s).unwrap());
+        assert_eq!(again.detail_header_background, s.detail_header_background);
+        assert_eq!(again.detail_column_dividers, OnByDefault(false));
+        assert_eq!(
+            again.detail_column_divider_color,
+            s.detail_column_divider_color
+        );
+    }
+
+    /// A value that can't be read puts back only that setting: the dividers on, a color to the
+    /// theme's.
+    #[test]
+    fn an_unreadable_header_value_resets_only_that_setting() {
+        let s = read(
+            br##"{"detail_header_background": 5, "detail_header_foreground": "#e0e3e8",
+                 "detail_column_dividers": "no", "detail_column_divider_color": true,
+                 "ui_scale": 120}"##,
+        );
+        assert_eq!(s.detail_header_background, HeaderColor::Default);
+        assert_eq!(s.detail_header_foreground, HeaderColor::Color(0x00e0_e3e8));
+        assert_eq!(s.detail_column_dividers, OnByDefault(true));
+        assert_eq!(s.detail_column_divider_color, DividerColor::Default);
+        assert_eq!(s.ui_scale, 120);
+    }
+}

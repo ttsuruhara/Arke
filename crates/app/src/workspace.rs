@@ -73,6 +73,8 @@ pub(crate) use look::{apply_theme, chosen_accent};
 pub(crate) use report_page::{ReportDraft, ReportNote};
 // Tests read the Settings page's own state.
 #[cfg(test)]
+pub(crate) use settings_panel::ColorPick;
+#[cfg(test)]
 pub(crate) use settings_panel::SettingsPanel;
 pub(crate) use settings_panel::{OpenSettings, flyout_switch};
 pub(crate) use sidebar::{

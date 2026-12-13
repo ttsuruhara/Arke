@@ -952,6 +952,124 @@ fn readable_on(color: u32, list: Rgba) -> bool {
     contrast(hex(color & 0x00ff_ffff), Rgba { a: 1., ..list }) >= HIDDEN_TEXT_CONTRAST
 }
 
+// --- The Details header (fork: `docs/fork/details-column-appearance.md`) ---
+
+/// The Details header's background and text color (0xRRGGBB), the same in every theme;
+/// `NO_ACCENT` keeps the theme's.
+static HEADER_BG: AtomicU32 = AtomicU32::new(NO_ACCENT);
+static HEADER_TEXT: AtomicU32 = AtomicU32::new(NO_ACCENT);
+/// The lines between the header's columns: shown, and their color (`NO_ACCENT`: worked out from
+/// the header's background).
+static DIVIDERS: AtomicBool = AtomicBool::new(true);
+static DIVIDER: AtomicU32 = AtomicU32::new(NO_ACCENT);
+
+/// How the Details header is drawn, as the settings say. `None` colors are the theme's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeaderLook {
+    /// The band's color, under the names and the margins.
+    pub background: Option<u32>,
+    /// The column names' and sort arrows' color.
+    pub text: Option<u32>,
+    /// Whether lines are drawn between the columns.
+    pub dividers: bool,
+    /// The lines' color; `None` works one out from the background.
+    pub divider: Option<u32>,
+}
+
+/// Sets how the Details header is drawn. Returns whether it changed; windows must repaint if so.
+pub fn set_header_look(look: HeaderLook) -> bool {
+    let stored = |color: Option<u32>| color.map_or(NO_ACCENT, |rgb| rgb & 0x00ff_ffff);
+    let mut changed =
+        HEADER_BG.swap(stored(look.background), Ordering::Relaxed) != stored(look.background);
+    changed |= HEADER_TEXT.swap(stored(look.text), Ordering::Relaxed) != stored(look.text);
+    changed |= DIVIDERS.swap(look.dividers, Ordering::Relaxed) != look.dividers;
+    changed |= DIVIDER.swap(stored(look.divider), Ordering::Relaxed) != stored(look.divider);
+    if changed {
+        touch();
+    }
+    changed
+}
+
+fn stored_color(slot: &AtomicU32) -> Option<Rgba> {
+    let value = slot.load(Ordering::Relaxed);
+    (value != NO_ACCENT).then(|| hex(value))
+}
+
+/// The header's chosen background (opaque), `None` when it is the list's own.
+pub fn header_bg_custom() -> Option<Rgba> {
+    stored_color(&HEADER_BG)
+}
+
+/// The header's chosen text color for the column names and the sort arrows (opaque), `None` when
+/// they keep the theme's.
+pub fn header_text_custom() -> Option<Rgba> {
+    stored_color(&HEADER_TEXT)
+}
+
+/// The header's text color: the chosen one, or the theme's for a column header.
+pub fn header_text() -> Rgba {
+    header_text_custom().unwrap_or_else(text_muted)
+}
+
+/// What is under the header's text, made opaque: the chosen background, or the list.
+fn header_ground() -> Rgba {
+    header_bg_custom().unwrap_or_else(|| Rgba { a: 1., ..surface() })
+}
+
+/// The color of the lines between the header's columns, `None` when they are off: the chosen
+/// one, or the hairline adjusted to stand out from the header (see [`divider_on`]).
+pub fn header_divider() -> Option<Rgba> {
+    DIVIDERS.load(Ordering::Relaxed).then(|| {
+        stored_color(&DIVIDER).unwrap_or_else(|| divider_on(header_ground(), line(), wash()))
+    })
+}
+
+/// Minimum contrast of an automatic divider against the header, and under the pointer.
+pub const DIVIDER_CONTRAST: f32 = 1.6;
+
+/// The automatic divider on the opaque `ground`: the theme's `line` if it stands out from the
+/// header at rest and under the pointer (`wash` over it) by [`DIVIDER_CONTRAST`], else made
+/// darker on a light header and lighter on a dark one until it does.
+fn divider_on(ground: Rgba, line: Rgba, wash: Rgba) -> Rgba {
+    let hovered = mix(ground, Rgba { a: 1., ..wash }, wash.a);
+    let stands_out = |color: Rgba| {
+        contrast(color, ground) >= DIVIDER_CONTRAST && contrast(color, hovered) >= DIVIDER_CONTRAST
+    };
+    if stands_out(line) {
+        return line;
+    }
+    // Mid grey (luminance 0.18) contrasts as much with black as with white.
+    let toward = if luminance(ground) > 0.18 {
+        Rgba {
+            r: 0.,
+            g: 0.,
+            b: 0.,
+            a: 1.,
+        }
+    } else {
+        Rgba {
+            r: 1.,
+            g: 1.,
+            b: 1.,
+            a: 1.,
+        }
+    };
+    (1..=20)
+        .map(|step| Rgba {
+            a: step as f32 * 0.05,
+            ..toward
+        })
+        .find(|&color| stands_out(color))
+        .unwrap_or(toward)
+}
+
+/// Whether the header's column names read on its background, both as they will be drawn, the
+/// background made opaque: at least [`HIDDEN_TEXT_CONTRAST`] (4.5:1). A guide for the settings'
+/// warning only.
+pub fn header_text_readable() -> bool {
+    contrast(header_text(), header_ground()) >= HIDDEN_TEXT_CONTRAST
+}
+
 /// Default accent (Arke orange) as it appears in the light theme, for the settings swatches and hex input.
 pub const ARKE_ACCENT: u32 = 0x00c2_410c;
 
@@ -2231,6 +2349,84 @@ mod tests {
             ..LIGHT.surface
         };
         assert!(readable_on(0x0000_0000, clear));
+    }
+
+    /// The automatic divider stands out from the header by 1.6:1, at rest and under the pointer,
+    /// on the themes' own lists and on chosen light and dark backgrounds; the theme's hairline
+    /// is kept where it already does.
+    #[test]
+    fn automatic_dividers_stand_out_from_any_header() {
+        for palette in [&LIGHT, &DARK] {
+            let line = alpha(palette.ink, palette.a_line);
+            let wash = alpha(palette.ink, palette.a_wash);
+            let lists = [
+                Rgba {
+                    a: 1.,
+                    ..palette.surface
+                },
+                hex(0x0030_343b),
+                hex(0x00ff_f4d6),
+            ];
+            for ground in lists {
+                let divider = divider_on(ground, line, wash);
+                let hovered = mix(ground, Rgba { a: 1., ..wash }, wash.a);
+                assert!(contrast(divider, ground) >= DIVIDER_CONTRAST, "{ground:?}");
+                assert!(contrast(divider, hovered) >= DIVIDER_CONTRAST, "{ground:?}");
+                if contrast(line, ground) >= DIVIDER_CONTRAST
+                    && contrast(line, hovered) >= DIVIDER_CONTRAST
+                {
+                    assert_eq!(divider, line);
+                }
+            }
+        }
+        // Darker on a light header, lighter on a dark one.
+        let on_light = divider_on(hex(0x00ff_ffff), hex(0x00ff_ffff), hex(0x00ff_ffff));
+        assert_eq!((on_light.r, on_light.g, on_light.b), (0., 0., 0.));
+        let on_dark = divider_on(hex(0x0010_1010), hex(0x0010_1010), hex(0x0010_1010));
+        assert_eq!((on_dark.r, on_dark.g, on_dark.b), (1., 1., 1.));
+    }
+
+    /// The header keeps the theme's colors and its dividers until others are chosen; turned off,
+    /// the dividers aren't drawn, and their chosen color is used as it is when they are on.
+    #[test]
+    fn the_header_is_the_themes_until_colors_are_chosen() {
+        let theirs = HeaderLook {
+            background: None,
+            text: None,
+            dividers: true,
+            divider: None,
+        };
+        set_header_look(theirs);
+        assert_eq!(header_bg_custom(), None);
+        assert_eq!(header_text(), text_muted());
+        assert!(header_divider().is_some());
+        assert!(header_text_readable(), "the theme's header reads");
+
+        assert!(set_header_look(HeaderLook {
+            background: Some(0x00ff_ffff),
+            text: Some(0x00ff_fffe),
+            dividers: false,
+            divider: Some(0x0012_3456),
+        }));
+        assert_eq!(header_bg_custom(), Some(hex(0x00ff_ffff)));
+        assert_eq!(header_text(), hex(0x00ff_fffe));
+        assert_eq!(header_divider(), None, "off");
+        assert!(!header_text_readable(), "white on white");
+
+        set_header_look(HeaderLook {
+            dividers: true,
+            ..theirs
+        });
+        assert!(set_header_look(HeaderLook {
+            divider: Some(0x0012_3456),
+            ..theirs
+        }));
+        assert_eq!(header_divider(), Some(hex(0x0012_3456)));
+        assert!(!set_header_look(HeaderLook {
+            divider: Some(0x0012_3456),
+            ..theirs
+        }));
+        set_header_look(theirs);
     }
 
     /// Inner corners follow the outer ones: a menu's rows, inset from its sides, round off with

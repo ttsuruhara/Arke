@@ -44,10 +44,12 @@ mod about;
 mod appearance;
 mod arrangement;
 mod backup;
+mod color_pick;
 mod context_menu;
 mod exclude_box;
 mod files;
 mod general;
+mod header_colors;
 mod hidden_color;
 mod registry;
 mod reset;
@@ -62,6 +64,8 @@ mod tiles;
 
 use registry::{PAGES, PageDef};
 
+#[cfg(test)]
+pub(crate) use color_pick::Pick as ColorPick;
 pub(crate) use rows::flyout_switch;
 // The About page's removal card is the only user outside; it is Windows-only.
 #[cfg(windows)]
@@ -155,9 +159,9 @@ pub(crate) struct SettingsPanel {
     pub(super) focus: FocusHandle,
     /// The categories, one tab stop: Up and Down pick the category (#322).
     nav_focus: FocusHandle,
-    /// The theme tiles, the accent swatches and the hidden items' name color swatches, one tab
-    /// stop each (#322).
-    radios: [FocusHandle; 3],
+    /// The theme tiles, the accent swatches, then the swatches of each `color_pick::Pick` (fork),
+    /// one tab stop each (#322).
+    radios: [FocusHandle; 2 + color_pick::Pick::ALL.len()],
     scroll: ScrollHandle,
     scrollbar_drag: ScrollbarDrag,
     /// The report text box in About › Report a problem, which scrolls inside the page.
@@ -165,10 +169,9 @@ pub(crate) struct SettingsPanel {
     report_scrollbar: ScrollbarDrag,
     /// Accent hex input (`#RRGGBB`).
     accent_input: Entity<TextInput>,
-    /// Hidden items' name color code (`#RRGGBB`, empty for the default; fork).
-    hidden_input: Entity<TextInput>,
-    /// Enter was pressed on a code that can't be read: the box says how to write one.
-    hidden_invalid: bool,
+    /// The code boxes of the colors in `color_pick::Pick::ALL` (`#RRGGBB`, empty for the
+    /// theme's own; fork).
+    codes: [color_pick::CodeBox; color_pick::Pick::ALL.len()],
     /// Expanded cards.
     expanded: HashSet<&'static str>,
     /// Background image path input.
@@ -644,17 +647,7 @@ impl SettingsPanel {
             input
         });
         subscriptions.push(cx.subscribe_in(&accent_input, window, Self::on_accent_input));
-        let hidden_input = Self::new_hidden_input(settings.hidden_file_color, cx);
-        subscriptions.push(cx.subscribe_in(&hidden_input, window, Self::on_hidden_input));
-        // Leaving the code box drops what was typed and not applied. Blur is told during a draw,
-        // where a change schedules no frame: the box is put back after it.
-        subscriptions.push(
-            cx.on_blur(&hidden_input.focus_handle(cx), window, |_, window, cx| {
-                cx.defer_in(window, |this, window, cx| {
-                    this.sync_hidden_input(window, cx);
-                });
-            }),
-        );
+        let codes = Self::new_code_boxes(&settings, &mut subscriptions, window, cx);
         let image_input = cx.new(|cx| {
             let mut input =
                 TextInput::new(t!("settings.background_path").to_string(), cx).key_stop();
@@ -722,7 +715,7 @@ impl SettingsPanel {
         let store = SettingsStore::global(cx);
         subscriptions.push(cx.observe_in(&store, window, |this, _, window, cx| {
             this.sync_accent_input(window, cx);
-            this.sync_hidden_input(window, cx);
+            this.sync_code_boxes(window, cx);
             this.sync_text_boxes(window, cx);
             this.sync_exclude_box(window, cx);
             cx.notify();
@@ -772,17 +765,19 @@ impl SettingsPanel {
             report_scroll: ScrollHandle::new(),
             report_scrollbar: ScrollbarDrag::default(),
             accent_input,
-            hidden_input,
-            hidden_invalid: false,
+            codes,
             // Everything starts collapsed to keep the page short, but a color of the user's own
             // shows its hue strip and code.
-            expanded: [
-                appearance::custom_accent(settings.accent).then_some(appearance::CUSTOM),
-                hidden_color::custom(settings.hidden_file_color).then_some(hidden_color::CUSTOM),
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
+            expanded: appearance::custom_accent(settings.accent)
+                .then_some(appearance::CUSTOM)
+                .into_iter()
+                .chain(
+                    color_pick::Pick::ALL
+                        .into_iter()
+                        .filter(|pick| color_pick::custom(pick.get(&settings)))
+                        .map(color_pick::Pick::custom_id),
+                )
+                .collect(),
             image_input,
             fonts: Rc::default(),
             category: 0,
@@ -1400,8 +1395,8 @@ impl SettingsPanel {
         self.accent_input.clone()
     }
 
-    pub(crate) fn hidden_input_for_test(&self) -> Entity<TextInput> {
-        self.hidden_input.clone()
+    pub(crate) fn color_input_for_test(&self, pick: color_pick::Pick) -> Entity<TextInput> {
+        self.codes[pick.ix()].input.clone()
     }
 
     /// Vertical scroll offsets of the page and of the report text box.

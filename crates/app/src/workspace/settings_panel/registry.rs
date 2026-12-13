@@ -14,8 +14,9 @@ use rust_i18n::t;
 
 use super::rows::{group_with, needs};
 use super::{
-    Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general,
-    hidden_color, reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar,
+    Page, SettingsPanel, about, appearance, arrangement, color_pick, context_menu, files, general,
+    header_colors, hidden_color, reset, search, search_page, shortcuts, sorting, startup,
+    tabs_sidebar,
 };
 use crate::assets::Icon;
 use crate::settings::Settings;
@@ -581,14 +582,78 @@ pub(super) static ROWS: &[Row] = &[
     )))),
     // Fork: the name color of hidden items, right under the accent.
     Row::new(
-        (P::Appearance, G::Colors, 35),
+        (P::Appearance, G::Colors, 32),
         "hidden-color",
         "settings.hidden_color",
         hidden_color::hidden_color,
     )
     .words(&["hidden", "color", "colour", "custom", "dim", "faded"])
     .holds(plain!(hidden_file_color, |s| Cow::Owned(
-        hidden_color::label(s.hidden_file_color)
+        color_pick::label(color_pick::Pick::Hidden, s.hidden_file_color.color())
+    ))),
+    // Fork: the Details header's colors and its column dividers, under the hidden items' color.
+    // The title row holds nothing; each of its lines is reset on its own.
+    Row::new(
+        (P::Appearance, G::Colors, 33),
+        "header-colors",
+        "settings.header_colors",
+        header_colors::header_colors,
+    )
+    .words(&[
+        "column", "header", "details", "color", "colour", "divider", "line",
+    ]),
+    Row::new(
+        (P::Appearance, G::Colors, 34),
+        "header-background",
+        "settings.header_background",
+        header_colors::header_background,
+    )
+    .sub()
+    .words(&["column", "header", "background", "color", "colour"])
+    .holds(plain!(detail_header_background, |s| Cow::Owned(
+        color_pick::label(
+            color_pick::Pick::HeaderBackground,
+            s.detail_header_background.color()
+        )
+    ))),
+    Row::new(
+        (P::Appearance, G::Colors, 35),
+        "header-text",
+        "settings.header_text",
+        header_colors::header_text,
+    )
+    .sub()
+    .words(&["column", "header", "text", "font", "color", "colour"])
+    .holds(plain!(detail_header_foreground, |s| Cow::Owned(
+        color_pick::label(
+            color_pick::Pick::HeaderText,
+            s.detail_header_foreground.color()
+        )
+    ))),
+    Row::new(
+        (P::Appearance, G::Colors, 36),
+        "header-dividers",
+        "settings.header_dividers",
+        header_colors::header_dividers,
+    )
+    .sub()
+    .words(&["column", "divider", "separator", "line", "border"])
+    .holds(plain!(detail_column_dividers, |s| on_off(
+        s.detail_column_dividers.0
+    ))),
+    Row::new(
+        (P::Appearance, G::Colors, 37),
+        "header-divider-color",
+        "settings.header_divider_color",
+        header_colors::header_divider_color,
+    )
+    .sub()
+    .words(&["column", "divider", "separator", "line", "color", "colour"])
+    .holds(plain!(detail_column_divider_color, |s| Cow::Owned(
+        color_pick::label(
+            color_pick::Pick::Divider,
+            s.detail_column_divider_color.color()
+        )
     ))),
     // The window background: the material (Windows 11), and the tint as its line, or the card's
     // own row where there is no material.

@@ -102,9 +102,11 @@
   これで名前以外の子要素は従来どおり `text_subtle()` を引き継ぎ、「既定」では描画が一切変わらない。
   上書きする場所は、詳細表示・列表示の現在の列(`name_cell`)、アイコン表示(`tile_label`)、
   親の列、フォルダーのプレビュー(Quick Look と共通)の4か所。
-- 設定値は [`HiddenColor`](../../crates/app/src/settings/hidden_color.rs)、設定画面は
+- 設定値は [`HiddenColor`](../../crates/app/src/settings/color_choice.rs)、設定画面は
   [hidden_color.rs](../../crates/app/src/workspace/settings_panel/hidden_color.rs)。
-  色見本のラジオはアクセントとは別のタブ位置(`radios[2]`)を持ち、カスタムの開閉状態も別に持つ。
+  色見本・カスタム・コード欄は、[列ヘッダーの色](details-column-appearance.md)と共通の
+  [color_pick.rs](../../crates/app/src/workspace/settings_panel/color_pick.rs)で描く(2026-12-14)。
+  色ごとに別のタブ位置・カスタムの開閉状態・コード欄を持つ。
 - 入力欄からフォーカスが外れたときの破棄は、入力欄にイベントが無いため `cx.on_blur` で行う。
 
 ## 受け入れ条件

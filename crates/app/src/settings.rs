@@ -16,10 +16,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::explorer::{IconSize, ViewMode};
 
-mod hidden_color;
+mod color_choice;
 mod read;
 
-pub(crate) use hidden_color::HiddenColor;
+pub(crate) use color_choice::{ColorChoice, DividerColor, HeaderColor, HiddenColor, OnByDefault};
 
 /// Debounce for coalescing consecutive changes into one write.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
@@ -959,6 +959,12 @@ pub(crate) struct Settings {
     pub(crate) accent: Accent,
     /// Name color of items with the Hidden attribute (fork).
     pub(crate) hidden_file_color: HiddenColor,
+    /// The Details header's background and text color, and the lines between its columns
+    /// (fork: `docs/fork/details-column-appearance.md`).
+    pub(crate) detail_header_background: HeaderColor,
+    pub(crate) detail_header_foreground: HeaderColor,
+    pub(crate) detail_column_dividers: OnByDefault,
+    pub(crate) detail_column_divider_color: DividerColor,
     pub(crate) tint: Tint,
     /// Stored as `mica` plus `backdrop: "acrylic"` for Acrylic, see [`downgrade_material`].
     pub(crate) material: Material,
@@ -1236,6 +1242,10 @@ impl Default for Settings {
             theme: ThemeMode::default(),
             accent: Accent::default(),
             hidden_file_color: HiddenColor::Default,
+            detail_header_background: HeaderColor::Default,
+            detail_header_foreground: HeaderColor::Default,
+            detail_column_dividers: OnByDefault(true),
+            detail_column_divider_color: DividerColor::Default,
             tint: Tint::default(),
             material: Material::default(),
             dark_shade: DarkShade::default(),

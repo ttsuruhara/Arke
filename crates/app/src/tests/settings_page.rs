@@ -66,6 +66,7 @@ fn accent_hex_field_applies_complete_codes(cx: &mut TestAppContext) {
 #[gpui::test]
 fn hidden_color_code_applies_whole_codes(cx: &mut TestAppContext) {
     use crate::settings::{HiddenColor, SettingsStore};
+    use crate::workspace::ColorPick;
     use gpui::Focusable;
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
@@ -100,7 +101,7 @@ fn hidden_color_code_applies_whole_codes(cx: &mut TestAppContext) {
     cx.simulate_a11y_action(custom, gpui::AccessibleAction::Expand);
     cx.run_until_parked();
     assert!(cx.debug_bounds("hidden-color-code").is_some());
-    let input = read_settings(&ws, cx, |p, _| p.hidden_input_for_test())
+    let input = read_settings(&ws, cx, |p, _| p.color_input_for_test(ColorPick::Hidden))
         .expect("settings page should have the hidden items' color code");
     let text = |cx: &mut VisualTestContext| input.update(cx, |i, _| i.text().to_string());
     let focus = |cx: &mut VisualTestContext| {
@@ -165,6 +166,91 @@ fn hidden_color_code_applies_whole_codes(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(text(cx), "");
     assert_eq!(accent(cx), accent_before, "the accent never changed");
+}
+
+/// Fork (`docs/fork/details-column-appearance.md`): the Details header's colors each have their
+/// own Custom and code, and a code applies only to its own color. White text on white warns.
+#[gpui::test]
+fn header_color_codes_apply_to_their_own_color(cx: &mut TestAppContext) {
+    use crate::settings::{HeaderColor, HiddenColor, SettingsStore};
+    use crate::workspace::ColorPick;
+    use gpui::Focusable;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), r"C:\o");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
+    let settings = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.clone())
+    };
+
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.appearance"));
+    assert!(cx.debug_bounds("header-colors-sample").is_some());
+    assert!(
+        cx.debug_bounds("header-colors-faint").is_none(),
+        "the theme's header reads"
+    );
+    // The Customs: the accent's, the hidden items', then the header's background (the third).
+    screen::connect(cx);
+    let custom = screen::Screen::read(cx)
+        .with_role("Button")
+        .filter(|n| n.label() == t!("settings.custom"))
+        .nth(2)
+        .expect("the header's background should have its own Custom")
+        .id();
+    cx.simulate_a11y_action(custom, gpui::AccessibleAction::Expand);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("header-background-code").is_some());
+    assert!(cx.debug_bounds("header-text-code").is_none());
+
+    let input = read_settings(&ws, cx, |p, _| {
+        p.color_input_for_test(ColorPick::HeaderBackground)
+    })
+    .expect("settings page should have the header background's code");
+    cx.update(|window, cx| {
+        let handle = input.focus_handle(cx);
+        window.focus(&handle, cx);
+    });
+    cx.simulate_input("#FFFFFF");
+    cx.run_until_parked();
+    let s = settings(cx);
+    assert_eq!(s.detail_header_background, HeaderColor::Color(0x00ff_ffff));
+    assert_eq!(s.detail_header_foreground, HeaderColor::Default);
+    assert_eq!(s.hidden_file_color, HiddenColor::Default);
+    let other = read_settings(&ws, cx, |p, _| {
+        p.color_input_for_test(ColorPick::HeaderText)
+    })
+    .expect("the header text's code");
+    assert_eq!(other.update(cx, |i, _| i.text().to_string()), "");
+
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| st.detail_header_foreground = HeaderColor::Color(0x00ff_ffff),
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("header-colors-faint").is_some(),
+        "white on white"
+    );
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    st.detail_header_background = HeaderColor::Default;
+                    st.detail_header_foreground = HeaderColor::Default;
+                },
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("header-colors-faint").is_none());
 }
 
 /// "Show in folder" of other programs only reaches Arke through the folder handler setting, so its
