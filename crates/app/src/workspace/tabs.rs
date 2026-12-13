@@ -855,7 +855,9 @@ impl Workspace {
     }
 
     /// A click on a folder in the sidebar: opens it here, or with Ctrl in a new tab, in the
-    /// background or with Shift too in front, as a link in a browser (#291).
+    /// background or with Shift too in front, as a link in a browser (#291). With the fork's
+    /// setting `sidebar_click_new_tab` the two swap: a click opens a new tab in front, Ctrl+click
+    /// opens the folder here (`docs/fork/sidebar-click-new-tab.md`).
     pub(super) fn open_clicked(
         &mut self,
         path: PathBuf,
@@ -863,12 +865,36 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if modifiers.control {
+        // (new tab, in front)
+        let (new_tab, activate) = if Self::sidebar_click_new_tab(cx) {
+            let new_tab = !modifiers.control && !self.takes_clicked_folder(&path, cx);
+            (new_tab, true)
+        } else {
+            (modifiers.control, modifiers.shift)
+        };
+        if new_tab {
             let at = self.tabs.len();
-            self.open_folder_tab(path, at, modifiers.shift, window, cx);
+            self.open_folder_tab(path, at, activate, window, cx);
         } else {
             self.navigate_active(path, window, cx);
         }
+    }
+
+    pub(super) fn sidebar_click_new_tab(cx: &App) -> bool {
+        cx.try_global::<crate::settings::GlobalSettings>()
+            .is_some_and(|g| g.0.read(cx).settings.sidebar_click_new_tab)
+    }
+
+    /// With `sidebar_click_new_tab`, the active tab opens a clicked folder itself when it shows
+    /// Home (a new tab waiting for a folder) or that folder already: no tab is left on Home, and
+    /// no second one opens on the folder.
+    fn takes_clicked_folder(&self, path: &Path, cx: &App) -> bool {
+        self.home_open()
+            || self
+                .active_view()
+                .read(cx)
+                .display_path()
+                .is_some_and(|here| crate::explorer::same_folder(here, path))
     }
 
     /// Where tab `from` may go when asked to move to `to`: pinned tabs stay among the pinned

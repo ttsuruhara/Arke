@@ -440,20 +440,41 @@ impl Sidebar {
                     .favorites_tree(favorite);
                     d.with_file_drop(place, cx)
                 })
-                .on_click(cx.listener(move |_, e: &ClickEvent, _, cx| {
+                .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                     // Like File Explorer's navigation pane: the first click opens the folder,
                     // a double-click also expands or collapses it (#242). The clicks after the
                     // first don't open it again (that would reload it).
                     match e.click_count() {
-                        0 | 1 => cx.emit(SidebarEvent::Open {
-                            path: open.to_path_buf(),
-                            modifiers: e.modifiers(),
-                        }),
-                        2 if !leaf && !e.modifiers().control => {
-                            cx.emit(SidebarEvent::ToggleFolder {
-                                path: open.to_path_buf(),
+                        0 | 1 => {
+                            this.tree_click = Some(TreeClick {
+                                at: e.position(),
+                                path: Rc::clone(&open),
                                 favorite,
+                                leaf,
                             });
+                            cx.emit(SidebarEvent::Open {
+                                path: open.to_path_buf(),
+                                modifiers: e.modifiers(),
+                            });
+                        }
+                        2 if !e.modifiers().control => {
+                            let here = TreeClick {
+                                at: e.position(),
+                                path: Rc::clone(&open),
+                                favorite,
+                                leaf,
+                            };
+                            let row = this
+                                .tree_click
+                                .take()
+                                .filter(|first| first.at == here.at)
+                                .unwrap_or(here);
+                            if !row.leaf {
+                                cx.emit(SidebarEvent::ToggleFolder {
+                                    path: row.path.to_path_buf(),
+                                    favorite: row.favorite,
+                                });
+                            }
                         }
                         _ => {}
                     }
@@ -794,6 +815,17 @@ impl Sidebar {
             cx,
         );
     }
+}
+
+/// The tree row a first click opened, and where the pointer was. A second click there expands
+/// that row even when the row under the pointer is another by then: the first click may have
+/// opened a tab whose row in the sidebar pushed the tree down (fork:
+/// `docs/fork/sidebar-click-new-tab.md`), or made the tree follow the folder.
+pub(super) struct TreeClick {
+    at: gpui::Point<Pixels>,
+    path: Rc<Path>,
+    favorite: bool,
+    leaf: bool,
 }
 
 /// Whether `dir` has at least one non-hidden subfolder. Stops at the first one.

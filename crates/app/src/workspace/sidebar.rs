@@ -492,6 +492,8 @@ pub(crate) struct Sidebar {
     pub(super) sections_flip: std::rc::Rc<crate::motion::Flip<(crate::layout::Item, usize)>>,
     /// Whether [`Self::sections_flip`] notes where the rows are (the editor is open).
     pub(super) sections_flip_on: std::cell::Cell<bool>,
+    /// The tree row the last first click opened, for the double-click that expands it.
+    tree_click: Option<tree::TreeClick>,
 }
 
 impl Sidebar {
@@ -550,6 +552,7 @@ impl Sidebar {
             tabs_glide: crate::motion::Glide::default(),
             sections_flip: std::rc::Rc::default(),
             sections_flip_on: std::cell::Cell::new(false),
+            tree_click: None,
         }
     }
 

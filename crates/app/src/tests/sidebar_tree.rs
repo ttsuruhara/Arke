@@ -11,7 +11,7 @@ use crate::settings::SettingsStore;
 use crate::shell::{Place, PlaceKind};
 
 /// The file system the tree is drawn from: `C:\` with `music` and `work\reports\2026`.
-fn fs() -> Arc<FakeFs> {
+pub(super) fn fs() -> Arc<FakeFs> {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\", vec![dir("music"), dir("work")]);
     fs.insert_dir(r"C:\work", vec![dir("reports"), file("a.txt", 1)]);
@@ -23,7 +23,7 @@ fn fs() -> Arc<FakeFs> {
 
 /// A window on `start`, with the drive `C:` under This PC and the tree following the folder
 /// (off by default since #416, these tests are about it).
-fn window_at<'a>(
+pub(super) fn window_at<'a>(
     cx: &'a mut TestAppContext,
     fs: Arc<FakeFs>,
     start: &str,
@@ -66,7 +66,7 @@ fn window(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext
     window_at(cx, fs(), r"C:\work")
 }
 
-fn refresh(cx: &mut VisualTestContext) {
+pub(super) fn refresh(cx: &mut VisualTestContext) {
     for _ in 0..3 {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
@@ -75,7 +75,7 @@ fn refresh(cx: &mut VisualTestContext) {
 
 /// Draws frames until `done`: the tree follows the folder after a frame and lists folders in the
 /// background.
-fn settle(
+pub(super) fn settle(
     cx: &mut VisualTestContext,
     what: &str,
     mut done: impl FnMut(&mut VisualTestContext) -> bool,
@@ -89,7 +89,7 @@ fn settle(
 }
 
 /// Where the sidebar draws the row with this label.
-fn row(cx: &mut VisualTestContext, label: &str) -> gpui::Point<gpui::Pixels> {
+pub(super) fn row(cx: &mut VisualTestContext, label: &str) -> gpui::Point<gpui::Pixels> {
     refresh(cx);
     let id: &'static str = Box::leak(format!("sidebar {label}").into_boxed_str());
     cx.debug_bounds(id)
@@ -121,7 +121,7 @@ fn click_chevron(cx: &mut VisualTestContext, selector: &str) {
     click_drawn(cx, selector);
 }
 
-fn expanded(ws: &Entity<Workspace>, cx: &mut VisualTestContext, path: &str) -> bool {
+pub(super) fn expanded(ws: &Entity<Workspace>, cx: &mut VisualTestContext, path: &str) -> bool {
     ws.update(cx, |ws, cx| {
         ws.sidebar().read(cx).tree().is_open(Path::new(path), false)
     })
@@ -359,7 +359,10 @@ fn deep_window(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestCo
     (ws, cx)
 }
 
-fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings) + 'static) {
+pub(super) fn change(
+    cx: &mut VisualTestContext,
+    f: impl FnOnce(&mut crate::settings::Settings) + 'static,
+) {
     cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
     cx.run_until_parked();
 }

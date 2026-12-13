@@ -119,6 +119,19 @@ pub(super) fn sidebar_follow(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> An
     )
 }
 
+/// Fork: a click on a sidebar folder opens a new tab, Ctrl+click the folder here
+/// (`docs/fork/sidebar-click-new-tab.md`); off by default.
+pub(super) fn sidebar_click_new_tab(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::TabOpen,
+        t!("settings.sidebar_click_new_tab"),
+        None,
+        switch("sidebar-click-new-tab", p.s.sidebar_click_new_tab, |st| {
+            st.sidebar_click_new_tab = !st.sidebar_click_new_tab;
+        }),
+    )
+}
+
 /// The Recycle Bin at the end of the favorites; its page's pin button and the sidebar's menus
 /// change it too (#308).
 pub(super) fn recycle_pinned(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {

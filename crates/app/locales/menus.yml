@@ -525,6 +525,17 @@ menu.ctrl_click:
   ru: "Ctrl+щелчок"
   fr: "Ctrl+clic"
   ko: "Ctrl+클릭"
+menu.click:
+  en: Click
+  zh-TW: 按一下
+  zh-CN: 单击
+  de: Klick
+  es: Clic
+  pt-BR: Clique
+  ja: クリック
+  ru: "Щелчок"
+  fr: "Clic"
+  ko: "클릭"
 menu.extract_to:
   en: "Extract to “%{name}\\”"
   zh-TW: 解壓縮到「%{name}\」

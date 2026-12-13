@@ -859,6 +859,9 @@ pub(crate) struct Settings {
     pub(crate) tab_strip_place: TabStripPlace,
     /// Opening a folder in a new tab switches to a tab already showing it instead.
     pub(crate) one_tab_per_folder: bool,
+    /// Fork: a plain click on a folder in the sidebar opens it in a new tab in front, and
+    /// Ctrl+click in the active tab (`docs/fork/sidebar-click-new-tab.md`). Off by default.
+    pub(crate) sidebar_click_new_tab: bool,
     /// What Ctrl+T does (#90).
     pub(crate) new_tab: NewTabAction,
     /// What closing the last tab does (#253, #255).
@@ -1202,6 +1205,7 @@ impl Default for Settings {
             tab_layout: TabLayout::default(),
             tab_strip_place: TabStripPlace::default(),
             one_tab_per_folder: true,
+            sidebar_click_new_tab: false,
             new_tab: NewTabAction::default(),
             last_tab: LastTabAction::default(),
             density: Density::default(),
@@ -3094,6 +3098,21 @@ mod tests {
         };
         let back: Settings = serde_json::from_str(&serde_json::to_string(&off).unwrap()).unwrap();
         assert!(!back.status_chip);
+    }
+
+    /// Fork: opening sidebar folders in a new tab on a click is off by default, also in a
+    /// settings file from before it, and turned on it stays on.
+    #[test]
+    fn sidebar_clicks_open_new_tabs_only_when_turned_on() {
+        assert!(!Settings::default().sidebar_click_new_tab);
+        let old: Settings = serde_json::from_str(r#"{"one_tab_per_folder": false}"#).unwrap();
+        assert!(!old.sidebar_click_new_tab && !old.one_tab_per_folder);
+        let on = Settings {
+            sidebar_click_new_tab: true,
+            ..Settings::default()
+        };
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&on).unwrap()).unwrap();
+        assert!(back.sidebar_click_new_tab);
     }
 
     #[test]

@@ -1000,6 +1000,11 @@ impl Workspace {
                 .map(SharedString::from)
         };
         match action {
+            // The fork's setting swaps the click and Ctrl+click on folders; the Recycle Bin is a
+            // page, opened in a new tab with Ctrl+click either way.
+            A::OpenInNewTab(_) if Self::sidebar_click_new_tab(cx) => {
+                Some(t!("menu.click").into_owned().into())
+            }
             A::OpenInNewTab(_) | A::OpenRecycleInNewTab => {
                 Some(t!("menu.ctrl_click").into_owned().into())
             }

@@ -1577,6 +1577,17 @@ settings.sidebar_follow:
   ru: "Раскрывать «Этот компьютер» до текущей папки"
   fr: "Ouvrir Ce PC sur le dossier actuel"
   ko: "내 PC를 현재 폴더까지 펼치기"
+settings.sidebar_click_new_tab:
+  en: Open folders in the sidebar in a new tab on click
+  zh-TW: 按一下側邊欄的資料夾時在新索引標籤中開啟
+  zh-CN: 单击侧边栏中的文件夹时在新标签页中打开
+  de: Ordner in der Seitenleiste per Klick in einem neuen Tab öffnen
+  es: Abrir las carpetas de la barra lateral en una pestaña nueva al hacer clic
+  pt-BR: Abrir as pastas da barra lateral em uma nova guia ao clicar
+  ja: サイドバーのフォルダーをクリックで新しいタブに開く
+  ru: "Открывать папки боковой панели в новой вкладке по щелчку"
+  fr: "Ouvrir les dossiers de la barre latérale dans un nouvel onglet d'un clic"
+  ko: "사이드바의 폴더를 클릭하면 새 탭에서 열기"
 settings.list:
   en: List
   zh-TW: 清單
