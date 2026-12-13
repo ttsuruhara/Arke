@@ -70,11 +70,49 @@ pub(in crate::workspace) fn tab_layout_button(horizontal: bool) -> Stateful<Div>
     .tooltip_below(tip)
 }
 
+/// Height of a tab's row in the sidebar's tab list, as [`Sidebar::render_tab`] draws it: a dual
+/// pane tab is taller, a pinned one tighter.
+pub(super) fn side_tab_height(tab: &super::TabRow) -> Pixels {
+    let row_h = theme::h_row_side();
+    if tab.is_split() {
+        row_h + theme::s_8()
+    } else if tab.pinned {
+        theme::h_row_tight().min(row_h)
+    } else {
+        row_h
+    }
+}
+
+/// Room the hairline under the pinned group takes (`render_tab`): the gap above it, its margins
+/// and the line.
+fn pinned_rule_height() -> Pixels {
+    theme::s_2() * 3. + px(1.)
+}
+
+/// Height of the first `count` rows of the sidebar's tab list as drawn: the rows, the gaps
+/// between them and the hairline under the pinned group when tabs follow it.
+pub(super) fn side_tabs_height(rows: &[super::TabRow], count: usize) -> Pixels {
+    let shown = &rows[..count.min(rows.len())];
+    let gaps = theme::s_2() * shown.len().saturating_sub(1) as f32;
+    shown
+        .iter()
+        .enumerate()
+        .map(|(ix, tab)| {
+            let last_pinned = tab.pinned && rows.get(ix + 1).is_some_and(|t| !t.pinned);
+            side_tab_height(tab)
+                + if last_pinned {
+                    pinned_rule_height()
+                } else {
+                    px(0.)
+                }
+        })
+        .fold(gaps, |sum, h| sum + h)
+}
+
 impl Workspace {
     /// Height the vertical tab list keeps when the sidebar runs out of room: up to three tabs.
-    pub(super) fn tab_list_min_height(tabs: usize) -> Pixels {
-        let shown = tabs.min(3) as f32;
-        (theme::h_row_side() + theme::s_2()) * shown
+    pub(super) fn tab_list_min_height(rows: &[super::TabRow]) -> Pixels {
+        side_tabs_height(rows, 3)
     }
 
     /// Drops a tab onto empty space in the tab strip or list: moves it to the end.
@@ -220,10 +258,13 @@ impl Sidebar {
             .id(gpui::ElementId::from(("tab", tab.id)))
             .debug_selector(|| format!("tab-{ix}"))
             .group(group.clone())
-            .h(if split {
+            // Pinned tabs are a tighter group at the top (compact rows are already as tight); in
+            // the sidebar, the height the tab list is planned with (`side_tab_height`).
+            .h(if !horizontal {
+                side_tab_height(tab)
+            } else if split {
                 row_h + theme::s_8()
             } else if tab.pinned {
-                // Pinned tabs are a tighter group at the top (compact rows are already as tight).
                 theme::h_row_tight().min(row_h)
             } else {
                 row_h

@@ -2483,15 +2483,124 @@ fn tab_shown(cx: &mut VisualTestContext, ix: usize) -> bool {
         .is_some_and(|b| b.top() >= list.top() && b.bottom() <= list.bottom() + gpui::px(1.))
 }
 
-/// Many tabs don't squeeze the places (This PC, drives) above them: the tab list gives way
-/// first and scrolls.
+/// The tab list is planned with the height its rows are drawn: pinned, dual pane and plain tabs,
+/// the gaps between them and the hairline under the pinned group.
 #[gpui::test]
-fn many_tabs_leave_the_places_alone(cx: &mut TestAppContext) {
+fn the_planned_tab_list_height_is_the_drawn_one(cx: &mut TestAppContext) {
+    let (ws, cx) = sidebar_with_tabs(cx, 6, 1000.);
+    ws.update(cx, |ws, cx| {
+        ws.toggle_pin(4, cx);
+        ws.toggle_pin(5, cx);
+    });
+    ws.update_in(cx, |ws, window, cx| ws.activate(3, window, cx));
+    split_to(&ws, cx, r"C:\t0");
+    for _ in 0..3 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    let first = cx.debug_bounds("tab-0").expect("first tab drawn");
+    let last = cx.debug_bounds("tab-5").expect("last tab drawn");
+    let drawn = last.bottom() - first.top();
+    let planned = ws.update(cx, |ws, cx| ws.sidebar().read(cx).planned_tabs_height());
+    assert!(
+        (drawn - planned).abs() < gpui::px(0.5),
+        "drawn {drawn:?}, planned {planned:?}"
+    );
+}
+
+fn drawn_at(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Bounds<gpui::Pixels> {
+    cx.debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} is drawn"))
+}
+
+/// Where the favorites (with the Shelf) end above This PC: its rule, less the gap above it.
+fn favorites_bottom(cx: &mut VisualTestContext) -> gpui::Pixels {
+    drawn_at(cx, "this-pc-header-rule").top() - crate::theme::s_2()
+}
+
+fn near(a: gpui::Pixels, b: gpui::Pixels) -> bool {
+    (a - b).abs() <= gpui::px(1.)
+}
+
+/// Opens `more` tabs on a folder that is there and lets the sidebar settle.
+fn open_more_tabs(ws: &Entity<Workspace>, cx: &mut VisualTestContext, more: usize) {
+    open_tabs(ws, cx, &vec![r"C:\t0"; more]);
+    settle(cx);
+}
+
+/// Many tabs: This PC's drives under the favorites give way to them, down to the favorites'
+/// last row, which stays whole; the tab list takes the room and scrolls only for the rest.
+#[gpui::test]
+fn many_tabs_squeeze_this_pc_but_not_the_favorites(cx: &mut TestAppContext) {
     let (ws, cx) = sidebar_with_tabs(cx, 20, 1000.);
-    // Less than a pixel: rounding, not squeezed.
-    assert!(ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow()) < gpui::px(1.));
+    settle(cx);
+    let places = drawn_at(cx, "sidebar-places-frame");
+    let favorites = favorites_bottom(cx);
+    assert!(
+        places.bottom() >= favorites - gpui::px(0.5),
+        "the favorites stay whole: {places:?}, favorites end at {favorites:?}"
+    );
+    let overflow = ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow());
+    assert!(overflow > gpui::px(1.), "This PC gave way: {overflow:?}");
+    let (tabs_over, _) = ws.update(cx, |ws, cx| ws.sidebar().read(cx).tabs_scroll());
+    assert!(tabs_over > gpui::px(1.), "twenty tabs still scroll");
+    // Down to the favorites or two rows, nothing in between left to the drives.
+    let floor = (favorites - places.top()).max(crate::theme::h_row_side() * 2.);
+    assert!(
+        near(places.size.height, floor),
+        "{:?} vs {floor:?}",
+        places.size.height
+    );
     assert!(tab_shown(cx, 0) && tab_shown(cx, 2), "the first tabs show");
-    assert!(!tab_shown(cx, 19), "the rest scroll");
+}
+
+/// Tabs opened and closed again: This PC gives way to them, then gets its room back.
+#[gpui::test]
+fn closing_the_tabs_again_gives_this_pc_its_room_back(cx: &mut TestAppContext) {
+    let (ws, cx) = sidebar_with_tabs(cx, 2, 900.);
+    settle(cx);
+    let before = drawn_at(cx, "sidebar-places-frame").size.height;
+    open_more_tabs(&ws, cx, 18);
+    let squeezed = drawn_at(cx, "sidebar-places-frame").size.height;
+    assert!(
+        squeezed < before - gpui::px(1.),
+        "{before:?} -> {squeezed:?}"
+    );
+    for _ in 0..18 {
+        ws.update_in(cx, |ws, window, cx| ws.close_tab(2, window, cx));
+    }
+    settle(cx);
+    let after = drawn_at(cx, "sidebar-places-frame").size.height;
+    assert!(near(after, before), "{before:?} -> {after:?}");
+}
+
+/// This PC above the favorites: the favorites end the list, so the list keeps all its room; the
+/// section below the tabs gives way first, and the tabs scroll for the rest.
+#[gpui::test]
+fn favorites_last_above_keep_the_list_and_the_list_below_gives_way(cx: &mut TestAppContext) {
+    let (ws, cx) = sidebar_with_tabs(cx, 2, 1000.);
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    st.sidebar_order = ["home", "this_pc", "favorites", "tabs", "network"]
+                        .map(str::to_owned)
+                        .to_vec();
+                },
+                cx,
+            );
+        });
+    });
+    settle(cx);
+    let above = drawn_at(cx, "sidebar-places-frame").size.height;
+    open_more_tabs(&ws, cx, 30);
+    let still = drawn_at(cx, "sidebar-places-frame").size.height;
+    assert!(near(still, above), "{above:?} -> {still:?}");
+    let below = drawn_at(cx, "sidebar-places-below").size.height;
+    assert!(
+        below <= crate::theme::h_row_side() * 2. + gpui::px(1.),
+        "the list below is down to two rows at most: {below:?}"
+    );
 }
 
 /// A short window: the tabs give way down to three, then the places shrink too and scroll.

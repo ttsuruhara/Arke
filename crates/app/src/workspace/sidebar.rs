@@ -44,6 +44,7 @@ use gpui::px;
 
 mod actions;
 mod favorites;
+mod fit;
 mod layout;
 mod menu;
 mod pin_drag;
@@ -423,6 +424,9 @@ pub(crate) struct Sidebar {
     /// active one, once each time it changes or the list changes height).
     pub(super) tabs_bar: crate::scrollbar::ScrollbarDrag,
     pub(super) tabs_revealed: std::cell::Cell<Option<(usize, gpui::Pixels)>>,
+    /// Last frame's heights of the places' lists and the tab list, which the room is shared out
+    /// from (`fit.rs`).
+    pub(super) fit: fit::Fit,
     pub(super) rail_places_scroll: gpui::ScrollHandle,
     pub(super) rail_tabs_scroll: gpui::ScrollHandle,
     /// The column of icons' buttons for the sections arranged below the tabs.
@@ -517,6 +521,7 @@ impl Sidebar {
             placed_below: std::cell::Cell::new((false, false)),
             tabs_bar: crate::scrollbar::ScrollbarDrag::default(),
             tabs_revealed: std::cell::Cell::new(None),
+            fit: fit::Fit::default(),
             rail_places_scroll: ScrollHandle::new(),
             rail_tabs_scroll: ScrollHandle::new(),
             rail_below_scroll: ScrollHandle::new(),
@@ -681,6 +686,11 @@ impl Sidebar {
     /// How far the places scroll past what is shown.
     pub(crate) fn places_overflow(&self) -> Pixels {
         self.places_scroll.max_offset().y
+    }
+
+    /// Height the vertical tab list is planned with for all its tabs (`tabs::side_tabs_height`).
+    pub(crate) fn planned_tabs_height(&self) -> Pixels {
+        tabs::side_tabs_height(&self.props.tabs.rows, self.props.tabs.rows.len())
     }
 
     /// How far the places are scrolled.
