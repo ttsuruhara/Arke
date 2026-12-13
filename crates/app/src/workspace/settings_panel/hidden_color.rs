@@ -350,11 +350,17 @@ impl SettingsPanel {
                 .settings
                 .hidden_file_color,
         );
-        input.update(cx, |input, cx| {
-            if input.text() != text {
+        let replaced = input.update(cx, |input, cx| {
+            let differs = input.text() != text;
+            if differs {
                 input.set_text(text, cx);
             }
+            differs
         });
+        // The box is drawn by this page, which redraws for it.
+        if replaced {
+            cx.notify();
+        }
     }
 
     /// The code box when it is created: the chosen color's code.

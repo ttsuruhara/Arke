@@ -646,12 +646,15 @@ impl SettingsPanel {
         subscriptions.push(cx.subscribe_in(&accent_input, window, Self::on_accent_input));
         let hidden_input = Self::new_hidden_input(settings.hidden_file_color, cx);
         subscriptions.push(cx.subscribe_in(&hidden_input, window, Self::on_hidden_input));
-        // Leaving the code box drops what was typed and not applied.
-        subscriptions.push(cx.on_blur(
-            &hidden_input.focus_handle(cx),
-            window,
-            |this, window, cx| this.sync_hidden_input(window, cx),
-        ));
+        // Leaving the code box drops what was typed and not applied. Blur is told during a draw,
+        // where a change schedules no frame: the box is put back after it.
+        subscriptions.push(
+            cx.on_blur(&hidden_input.focus_handle(cx), window, |_, window, cx| {
+                cx.defer_in(window, |this, window, cx| {
+                    this.sync_hidden_input(window, cx);
+                });
+            }),
+        );
         let image_input = cx.new(|cx| {
             let mut input =
                 TextInput::new(t!("settings.background_path").to_string(), cx).key_stop();
