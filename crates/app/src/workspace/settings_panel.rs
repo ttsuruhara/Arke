@@ -48,6 +48,7 @@ mod context_menu;
 mod exclude_box;
 mod files;
 mod general;
+mod hidden_color;
 mod registry;
 mod reset;
 mod rows;
@@ -154,8 +155,9 @@ pub(crate) struct SettingsPanel {
     pub(super) focus: FocusHandle,
     /// The categories, one tab stop: Up and Down pick the category (#322).
     nav_focus: FocusHandle,
-    /// The theme tiles and the accent swatches, one tab stop each (#322).
-    radios: [FocusHandle; 2],
+    /// The theme tiles, the accent swatches and the hidden items' name color swatches, one tab
+    /// stop each (#322).
+    radios: [FocusHandle; 3],
     scroll: ScrollHandle,
     scrollbar_drag: ScrollbarDrag,
     /// The report text box in About › Report a problem, which scrolls inside the page.
@@ -163,6 +165,10 @@ pub(crate) struct SettingsPanel {
     report_scrollbar: ScrollbarDrag,
     /// Accent hex input (`#RRGGBB`).
     accent_input: Entity<TextInput>,
+    /// Hidden items' name color code (`#RRGGBB`, empty for the default; fork).
+    hidden_input: Entity<TextInput>,
+    /// Enter was pressed on a code that can't be read: the box says how to write one.
+    hidden_invalid: bool,
     /// Expanded cards.
     expanded: HashSet<&'static str>,
     /// Background image path input.
@@ -638,6 +644,14 @@ impl SettingsPanel {
             input
         });
         subscriptions.push(cx.subscribe_in(&accent_input, window, Self::on_accent_input));
+        let hidden_input = Self::new_hidden_input(settings.hidden_file_color, cx);
+        subscriptions.push(cx.subscribe_in(&hidden_input, window, Self::on_hidden_input));
+        // Leaving the code box drops what was typed and not applied.
+        subscriptions.push(cx.on_blur(
+            &hidden_input.focus_handle(cx),
+            window,
+            |this, window, cx| this.sync_hidden_input(window, cx),
+        ));
         let image_input = cx.new(|cx| {
             let mut input =
                 TextInput::new(t!("settings.background_path").to_string(), cx).key_stop();
@@ -705,6 +719,7 @@ impl SettingsPanel {
         let store = SettingsStore::global(cx);
         subscriptions.push(cx.observe_in(&store, window, |this, _, window, cx| {
             this.sync_accent_input(window, cx);
+            this.sync_hidden_input(window, cx);
             this.sync_text_boxes(window, cx);
             this.sync_exclude_box(window, cx);
             cx.notify();
@@ -754,13 +769,17 @@ impl SettingsPanel {
             report_scroll: ScrollHandle::new(),
             report_scrollbar: ScrollbarDrag::default(),
             accent_input,
+            hidden_input,
+            hidden_invalid: false,
             // Everything starts collapsed to keep the page short, but a color of the user's own
             // shows its hue strip and code.
-            expanded: if appearance::custom_accent(settings.accent) {
-                HashSet::from([appearance::CUSTOM])
-            } else {
-                HashSet::new()
-            },
+            expanded: [
+                appearance::custom_accent(settings.accent).then_some(appearance::CUSTOM),
+                hidden_color::custom(settings.hidden_file_color).then_some(hidden_color::CUSTOM),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
             image_input,
             fonts: Rc::default(),
             category: 0,
@@ -1376,6 +1395,10 @@ impl Render for SettingsPanel {
 impl SettingsPanel {
     pub(crate) fn accent_input_for_test(&self) -> Entity<TextInput> {
         self.accent_input.clone()
+    }
+
+    pub(crate) fn hidden_input_for_test(&self) -> Entity<TextInput> {
+        self.hidden_input.clone()
     }
 
     /// Vertical scroll offsets of the page and of the report text box.

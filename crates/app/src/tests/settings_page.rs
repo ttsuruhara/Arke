@@ -59,6 +59,114 @@ fn accent_hex_field_applies_complete_codes(cx: &mut TestAppContext) {
     assert_eq!(input.update(cx, |i, _| i.text().to_string()), "#C2410C");
 }
 
+/// Fork (`docs/fork/hidden-file-color.md`): the hidden items' name color code. It is empty for
+/// the default; six digits apply as typed, three only on Enter; Enter on a code that can't be
+/// read says how to write one; Esc and leaving the box put back the chosen color's code; the
+/// accent never changes.
+#[gpui::test]
+fn hidden_color_code_applies_whole_codes(cx: &mut TestAppContext) {
+    use crate::settings::{HiddenColor, SettingsStore};
+    use gpui::Focusable;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), r"C:\o");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
+    let chosen = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .hidden_file_color
+        })
+    };
+    let accent = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.accent)
+    };
+    let accent_before = accent(cx);
+
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.appearance"));
+    // The default: the code is under "Custom" (the second, after the accent's), closed.
+    assert!(cx.debug_bounds("hidden-color-code").is_none());
+    screen::connect(cx);
+    let custom = screen::Screen::read(cx)
+        .with_role("Button")
+        .filter(|n| n.label() == t!("settings.custom"))
+        .nth(1)
+        .expect("the hidden items' color should have its own Custom")
+        .id();
+    cx.simulate_a11y_action(custom, gpui::AccessibleAction::Expand);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("hidden-color-code").is_some());
+    let input = read_settings(&ws, cx, |p, _| p.hidden_input_for_test())
+        .expect("settings page should have the hidden items' color code");
+    let text = |cx: &mut VisualTestContext| input.update(cx, |i, _| i.text().to_string());
+    let focus = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            let handle = input.focus_handle(cx);
+            window.focus(&handle, cx);
+        });
+    };
+    assert_eq!(text(cx), "", "the default has no code");
+
+    // Three digits: only on Enter.
+    focus(cx);
+    cx.simulate_input("#a3f");
+    cx.run_until_parked();
+    assert_eq!(
+        chosen(cx),
+        HiddenColor::Default,
+        "three digits wait for Enter"
+    );
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(chosen(cx), HiddenColor::Color(0x00aa_33ff));
+    assert_eq!(text(cx), "#AA33FF");
+
+    // A code that can't be read: Enter says how to write one; Esc puts the chosen code back.
+    focus(cx);
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("#12GG");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("hidden-color-invalid").is_some());
+    assert_eq!(chosen(cx), HiddenColor::Color(0x00aa_33ff));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(text(cx), "#AA33FF");
+    assert!(cx.debug_bounds("hidden-color-invalid").is_none());
+    assert_eq!(chosen(cx), HiddenColor::Color(0x00aa_33ff));
+
+    // A partial code applies nothing. (Leaving the box drops it too, but the test window sends
+    // no blur, so that is checked in the app.)
+    focus(cx);
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("#0078");
+    cx.run_until_parked();
+    assert_eq!(chosen(cx), HiddenColor::Color(0x00aa_33ff));
+
+    // Six digits: as typed, without "#".
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("0078d4");
+    cx.run_until_parked();
+    assert_eq!(chosen(cx), HiddenColor::Color(0x0000_78d4));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+
+    // Back to the default elsewhere (a reset): the box empties.
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.hidden_file_color = HiddenColor::Default, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert_eq!(text(cx), "");
+    assert_eq!(accent(cx), accent_before, "the accent never changed");
+}
+
 /// "Show in folder" of other programs only reaches Arke through the folder handler setting, so its
 /// description says so in every language (#215).
 #[test]

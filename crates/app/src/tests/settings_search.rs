@@ -194,6 +194,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.theme",
                 "settings.dark_style",
                 "settings.accent",
+                "settings.hidden_color",
                 "settings.tint",
                 "settings.background",
                 "settings.font",

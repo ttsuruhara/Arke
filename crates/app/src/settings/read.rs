@@ -122,7 +122,7 @@ settings! {
         onboarding_done onboarding_offered session session_windows window properties_window;
     lenient:
         tab_layout tab_strip_place new_tab last_tab density search_default theme dark_shade accent
-        tint material start_location sort_by folders default_view nav_scope language drag_default
+        hidden_file_color tint material start_location sort_by folders default_view nav_scope language drag_default
         update_channel_choice;
     sections:
         collapsed_sections hidden_sections;

@@ -14,8 +14,8 @@ use rust_i18n::t;
 
 use super::rows::{group_with, needs};
 use super::{
-    Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general, reset,
-    search, search_page, shortcuts, sorting, startup, tabs_sidebar,
+    Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general,
+    hidden_color, reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar,
 };
 use crate::assets::Icon;
 use crate::settings::Settings;
@@ -579,6 +579,17 @@ pub(super) static ROWS: &[Row] = &[
     .holds(plain!(accent, |s| Cow::Owned(appearance::accent_label(
         s.accent
     )))),
+    // Fork: the name color of hidden items, right under the accent.
+    Row::new(
+        (P::Appearance, G::Colors, 35),
+        "hidden-color",
+        "settings.hidden_color",
+        hidden_color::hidden_color,
+    )
+    .words(&["hidden", "color", "colour", "custom", "dim", "faded"])
+    .holds(plain!(hidden_file_color, |s| Cow::Owned(
+        hidden_color::label(s.hidden_file_color)
+    ))),
     // The window background: the material (Windows 11), and the tint as its line, or the card's
     // own row where there is no material.
     Row::new(

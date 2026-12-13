@@ -44,6 +44,20 @@ pub(crate) fn shown_name(entry: &Entry, show_ext: bool) -> SharedString {
     }
 }
 
+/// The color a hidden item's name is drawn in when one is chosen in Settings (fork:
+/// `docs/fork/hidden-file-color.md`); `None` otherwise, when the name keeps the color of its row
+/// (the theme's subtle text for a hidden item, as before). Only the name takes it: the row's
+/// other cells keep the subtle text.
+pub(in crate::explorer) fn hidden_name_color(entry: &Entry) -> Option<gpui::Rgba> {
+    name_color_with(entry, theme::hidden_text_custom())
+}
+
+/// [`hidden_name_color`] with the chosen color given: only the Hidden attribute counts, not a
+/// leading dot.
+fn name_color_with(entry: &Entry, chosen: Option<gpui::Rgba>) -> Option<gpui::Rgba> {
+    chosen.filter(|_| entry.is_hidden())
+}
+
 /// A list row's highlight: its selection background, cursor ring, hover wash and drop target.
 /// It stays [`theme::row_wash_inset`] inside the row at the top and bottom, so neighbouring
 /// highlighted rows keep a gap, as in File Explorer (#448), while the whole row stays the pointer
@@ -197,6 +211,7 @@ pub(super) fn name_cell(
                     })
                     .min_w_0()
                     .truncate()
+                    .when_some(hidden_name_color(entry), Styled::text_color)
                     .child(shown)
                     .when_some(on_press, |d, press| {
                         d.on_mouse_down(MouseButton::Left, press)
@@ -704,5 +719,37 @@ mod icon_image_tests {
         // The largest icon frame is the limit.
         assert!(is_system_icon_image(256, px(160.), 2.));
         assert!(!is_system_icon_image(-1, px(64.), 1.));
+    }
+}
+
+#[cfg(test)]
+mod hidden_name_tests {
+    use arke_core::{Entry, EntryKind};
+
+    use super::name_color_with;
+
+    /// `FILE_ATTRIBUTE_HIDDEN`.
+    const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+
+    /// Fork: a chosen color goes to names with the Hidden attribute only. A dot-name without the
+    /// attribute (`.env`) and a normal file keep their row's color, and with no color chosen
+    /// every name does.
+    #[test]
+    fn only_hidden_names_take_the_chosen_color() {
+        let chosen = Some(gpui::Rgba {
+            r: 1.,
+            g: 0.8,
+            b: 0.4,
+            a: 1.,
+        });
+        let hidden = Entry::new("h.txt", EntryKind::File, 0, None, FILE_ATTRIBUTE_HIDDEN);
+        let hidden_dir = Entry::new("h", EntryKind::Dir, 0, None, FILE_ATTRIBUTE_HIDDEN);
+        let dot = Entry::new(".env", EntryKind::File, 0, None, 0);
+        let plain = Entry::new("a.txt", EntryKind::File, 0, None, 0);
+        assert_eq!(name_color_with(&hidden, chosen), chosen);
+        assert_eq!(name_color_with(&hidden_dir, chosen), chosen);
+        assert_eq!(name_color_with(&dot, chosen), None);
+        assert_eq!(name_color_with(&plain, chosen), None);
+        assert_eq!(name_color_with(&hidden, None), None);
     }
 }

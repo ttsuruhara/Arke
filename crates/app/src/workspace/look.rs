@@ -34,6 +34,8 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     theme::set_dark_gray(look.dark_shade == crate::settings::DarkShade::Gray);
     theme::set_sidebar_collapsed(look.sidebar_collapsed);
     theme::set_accent(accent);
+    // Hidden items' names: the same color in every theme (fork).
+    theme::set_hidden_text(look.hidden_file_color.color());
     theme::set_tint(match look.tint {
         crate::settings::Tint::None | crate::settings::Tint::Paper => None,
         crate::settings::Tint::Accent => Some(accent.unwrap_or(theme::ARKE_ACCENT)),

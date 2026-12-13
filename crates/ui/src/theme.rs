@@ -902,6 +902,56 @@ pub fn set_accent(color: Option<u32>) -> bool {
     changed
 }
 
+// --- Hidden items' names (fork) ---
+
+/// The name color of items with the Hidden attribute (0xRRGGBB), the same in every theme;
+/// `NO_ACCENT` keeps the theme's subtle text.
+static HIDDEN_TEXT: AtomicU32 = AtomicU32::new(NO_ACCENT);
+
+/// Sets the name color of hidden items (`None`: the theme's subtle text, as before). Returns
+/// whether it changed; windows must repaint if so.
+pub fn set_hidden_text(color: Option<u32>) -> bool {
+    let value = color.map_or(NO_ACCENT, |rgb| rgb & 0x00ff_ffff);
+    let changed = HIDDEN_TEXT.swap(value, Ordering::Relaxed) != value;
+    if changed {
+        touch();
+    }
+    changed
+}
+
+/// The chosen name color of hidden items, as chosen (opaque, not adjusted to the theme); `None`
+/// when they keep the theme's subtle text.
+pub fn hidden_text_custom() -> Option<Rgba> {
+    let value = HIDDEN_TEXT.load(Ordering::Relaxed);
+    (value != NO_ACCENT).then(|| hex(value))
+}
+
+/// `color` (0xRRGGBB) as a hidden item's name would show it: as is, in every theme. For the
+/// settings' swatches, which unlike the accent's aren't adjusted to the theme.
+pub fn hidden_text_preview(color: u32) -> Rgba {
+    hex(color & 0x00ff_ffff)
+}
+
+/// The name color of hidden items: the chosen one, or the theme's subtle text.
+pub fn text_hidden() -> Rgba {
+    hidden_text_custom().unwrap_or_else(text_subtle)
+}
+
+/// Minimum contrast of a hidden item's chosen name color against the list, below which the
+/// settings warn that it may be hard to read.
+pub const HIDDEN_TEXT_CONTRAST: f32 = 4.5;
+
+/// Whether `color` (0xRRGGBB) reads against the file list of the current theme, made opaque:
+/// at least [`HIDDEN_TEXT_CONTRAST`]. A guide only: background images, Mica and selection are
+/// left out.
+pub fn hidden_text_readable(color: u32) -> bool {
+    readable_on(color, surface())
+}
+
+fn readable_on(color: u32, list: Rgba) -> bool {
+    contrast(hex(color & 0x00ff_ffff), Rgba { a: 1., ..list }) >= HIDDEN_TEXT_CONTRAST
+}
+
 /// Default accent (Arke orange) as it appears in the light theme, for the settings swatches and hex input.
 pub const ARKE_ACCENT: u32 = 0x00c2_410c;
 
@@ -2144,6 +2194,44 @@ fn to_oklch(color: Rgba) -> (f32, f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Hidden items' names keep the theme's subtle text until a color is chosen, which is then
+    /// used exactly, in every theme; setting the same value again repaints nothing.
+    #[test]
+    fn hidden_text_is_the_subtle_text_until_a_color_is_chosen() {
+        assert!(!set_hidden_text(None), "nothing is chosen at first");
+        assert_eq!(hidden_text_custom(), None);
+        assert_eq!(text_hidden(), text_subtle());
+
+        assert!(set_hidden_text(Some(0x00ff_cc66)));
+        assert!(!set_hidden_text(Some(0x00ff_cc66)), "the same color again");
+        assert_eq!(hidden_text_custom(), Some(hex(0x00ff_cc66)));
+        assert_eq!(text_hidden(), hex(0x00ff_cc66));
+        assert_eq!(
+            text_hidden().a,
+            1.,
+            "the subtle text's opacity isn't applied"
+        );
+
+        assert!(set_hidden_text(None));
+        assert_eq!(text_hidden(), text_subtle());
+    }
+
+    /// The warning's guide: white on the light list and black on the dark one are too faint;
+    /// the other way round reads well.
+    #[test]
+    fn hidden_text_contrast_is_judged_against_the_opaque_list() {
+        assert!(!readable_on(0x00ff_ffff, LIGHT.surface));
+        assert!(readable_on(0x0000_0000, LIGHT.surface));
+        assert!(!readable_on(0x0000_0000, DARK.surface));
+        assert!(readable_on(0x00ff_ffff, DARK.surface));
+        // A translucent list is judged as if it were opaque.
+        let clear = Rgba {
+            a: 0.,
+            ..LIGHT.surface
+        };
+        assert!(readable_on(0x0000_0000, clear));
+    }
 
     /// Inner corners follow the outer ones: a menu's rows, inset from its sides, round off with
     /// it; and a dialog's button bar, with the space above it, keeps the dialog's padding.

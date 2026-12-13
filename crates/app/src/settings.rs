@@ -16,7 +16,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::explorer::{IconSize, ViewMode};
 
+mod hidden_color;
 mod read;
+
+pub(crate) use hidden_color::HiddenColor;
 
 /// Debounce for coalescing consecutive changes into one write.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
@@ -954,6 +957,8 @@ pub(crate) struct Settings {
     /// The layout editor has shown, once, the tip on how it works (`workspace/edit_layout.rs`).
     pub(crate) layout_tip_seen: bool,
     pub(crate) accent: Accent,
+    /// Name color of items with the Hidden attribute (fork).
+    pub(crate) hidden_file_color: HiddenColor,
     pub(crate) tint: Tint,
     /// Stored as `mica` plus `backdrop: "acrylic"` for Acrylic, see [`downgrade_material`].
     pub(crate) material: Material,
@@ -1230,6 +1235,7 @@ impl Default for Settings {
             favorite_icons: crate::favorite_icons::FavoriteIcons::default(),
             theme: ThemeMode::default(),
             accent: Accent::default(),
+            hidden_file_color: HiddenColor::Default,
             tint: Tint::default(),
             material: Material::default(),
             dark_shade: DarkShade::default(),

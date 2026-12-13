@@ -33,7 +33,7 @@ use crate::theme;
 use crate::workspace::chosen_accent;
 
 /// Whether a tile group has the focus, and by keyboard (the picked tile shows the ring).
-fn held(focus: &FocusHandle, window: &Window) -> Held {
+pub(super) fn held(focus: &FocusHandle, window: &Window) -> Held {
     let focused = focus.is_focused(window);
     (focused, focused && window.last_input_was_keyboard())
 }
@@ -828,7 +828,7 @@ fn set_backdrop_opacity(value: u8, cx: &mut App) {
 }
 
 /// Swatch name, shown as the hover tooltip.
-fn accent_name(name: &str) -> Cow<'static, str> {
+pub(super) fn accent_name(name: &str) -> Cow<'static, str> {
     match name {
         "blue" => t!("accent.blue"),
         "indigo" => t!("accent.indigo"),

@@ -169,6 +169,83 @@ settings.custom:
   ru: "Другой"
   fr: "Personnalisée"
   ko: "사용자 지정"
+settings.hidden_color:
+  en: Hidden file text color
+  zh-TW: 隱藏檔案的文字色彩
+  zh-CN: 隐藏文件的文字颜色
+  de: Textfarbe versteckter Dateien
+  es: Color del texto de los archivos ocultos
+  pt-BR: Cor do texto dos arquivos ocultos
+  ja: 隠しファイルの文字色
+  ru: "Цвет текста скрытых файлов"
+  fr: "Couleur du texte des fichiers masqués"
+  ko: "숨김 파일의 글자 색"
+settings.hidden_color_desc:
+  en: "Used for the names of files and folders with the Hidden attribute"
+  zh-TW: 用於具有隱藏屬性之檔案與資料夾的名稱
+  zh-CN: 用于具有隐藏属性的文件和文件夹的名称
+  de: "Für die Namen von Dateien und Ordnern mit dem Attribut „Versteckt“"
+  es: "Se usa para los nombres de archivos y carpetas con el atributo Oculto"
+  pt-BR: "Usada nos nomes de arquivos e pastas com o atributo Oculto"
+  ja: 隠し属性のあるファイルとフォルダーの名前に使います
+  ru: "Для имён файлов и папок с атрибутом «Скрытый»"
+  fr: "Pour le nom des fichiers et dossiers ayant l'attribut Masqué"
+  ko: "숨김 특성이 있는 파일과 폴더의 이름에 사용합니다"
+settings.hidden_color_default:
+  en: Default
+  zh-TW: 預設
+  zh-CN: 默认
+  de: Standard
+  es: Predeterminado
+  pt-BR: Padrão
+  ja: 既定
+  ru: "По умолчанию"
+  fr: "Par défaut"
+  ko: "기본값"
+settings.hidden_color_sample_normal:
+  en: Normal file.txt
+  zh-TW: 一般檔案.txt
+  zh-CN: 普通文件.txt
+  de: Normale Datei.txt
+  es: Archivo normal.txt
+  pt-BR: Arquivo normal.txt
+  ja: 通常のファイル.txt
+  ru: "Обычный файл.txt"
+  fr: "Fichier normal.txt"
+  ko: "일반 파일.txt"
+settings.hidden_color_sample_hidden:
+  en: Hidden file.txt
+  zh-TW: 隱藏檔案.txt
+  zh-CN: 隐藏文件.txt
+  de: Versteckte Datei.txt
+  es: Archivo oculto.txt
+  pt-BR: Arquivo oculto.txt
+  ja: 隠しファイル.txt
+  ru: "Скрытый файл.txt"
+  fr: "Fichier masqué.txt"
+  ko: "숨김 파일.txt"
+settings.hidden_color_faint:
+  en: "The text and background colors are close, so names may be hard to read"
+  zh-TW: 文字與背景的色彩相近，可能不易閱讀
+  zh-CN: 文字与背景的颜色相近，可能不易阅读
+  de: "Text- und Hintergrundfarbe liegen nah beieinander; Namen sind eventuell schwer lesbar"
+  es: "El texto y el fondo tienen colores parecidos; los nombres pueden ser difíciles de leer"
+  pt-BR: "As cores do texto e do fundo são parecidas; os nomes podem ficar difíceis de ler"
+  ja: 背景と文字の色が近いため、読みにくい場合があります
+  ru: "Цвета текста и фона близки, имена может быть трудно прочитать"
+  fr: "Le texte et le fond ont des couleurs proches ; les noms peuvent être difficiles à lire"
+  ko: "글자와 배경의 색이 비슷해 읽기 어려울 수 있습니다"
+settings.hidden_color_invalid:
+  en: "Enter a color code such as #FFCC66"
+  zh-TW: "請輸入色彩代碼，例如 #FFCC66"
+  zh-CN: "请输入颜色代码，例如 #FFCC66"
+  de: "Geben Sie einen Farbcode wie #FFCC66 ein"
+  es: "Escriba un código de color como #FFCC66"
+  pt-BR: "Digite um código de cor como #FFCC66"
+  ja: "#FFCC66 のようなカラーコードを入力してください"
+  ru: "Введите код цвета, например #FFCC66"
+  fr: "Saisissez un code couleur comme #FFCC66"
+  ko: "#FFCC66 같은 색 코드를 입력하세요"
 settings.tint:
   en: "Background tint"
   zh-TW: "背景色調"

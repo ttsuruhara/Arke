@@ -991,6 +991,10 @@ impl PreviewPane {
                             .flex_1()
                             .min_w_0()
                             .truncate()
+                            .when_some(
+                                crate::explorer::view::cells::hidden_name_color(entry),
+                                Styled::text_color,
+                            )
                             .child(SharedString::from(Arc::clone(&entry.name))),
                     );
                 match cx.as_deref_mut() {

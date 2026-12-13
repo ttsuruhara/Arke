@@ -27,8 +27,8 @@ use super::super::{
 use super::accept_drops_into;
 use super::cells::{
     KnownHere, NamePress, cloud_badge, copy_flash, date_cell, entry_visual, folder_with_pictures,
-    hit_location, kind_icon, listed_visual, lists_shares, location_box, name_cell, names_in,
-    rename_box_h, row_wash, size_cell, video_badge,
+    hidden_name_color, hit_location, kind_icon, listed_visual, lists_shares, location_box,
+    name_cell, names_in, rename_box_h, row_wash, size_cell, video_badge,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -735,6 +735,7 @@ impl Explorer {
                 // rather than clipping the sides.
                 .text_ellipsis()
                 .text_size(theme::fs_12())
+                .when_some(hidden_name_color(entry), Styled::text_color)
                 .child(self.shown_name_of(entry))
                 .on_mouse_down(
                     MouseButton::Left,
