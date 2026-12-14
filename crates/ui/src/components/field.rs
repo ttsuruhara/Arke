@@ -69,4 +69,5 @@ pub fn search_frame(focused: bool, typed: bool) -> Div {
         .border_1()
         .bg(fill)
         .border_color(line)
+        .when_some(theme::search_text_custom(), Styled::text_color)
 }

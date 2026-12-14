@@ -163,7 +163,7 @@ impl Explorer {
                 .rounded(theme::r_4())
                 .bg(theme::wash_strong())
                 .text_size(theme::fs_12())
-                .text_color(theme::text())
+                .text_color(theme::search_text())
                 .when(counted, |d| d.tooltip_below(all.clone()))
                 .child(div().whitespace_nowrap().child(label.clone()))
                 .child(
@@ -189,7 +189,7 @@ impl Explorer {
                             svg()
                                 .path(Icon::Close.path())
                                 .size(theme::icon_sm())
-                                .text_color(theme::text_muted()),
+                                .text_color(theme::search_text_muted()),
                         )
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             cx.stop_propagation();

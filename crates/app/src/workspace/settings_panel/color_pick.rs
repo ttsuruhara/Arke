@@ -1,5 +1,5 @@
 //! Settings › Appearance: a color that may be the theme's own or one the user picks (fork): the
-//! name color of hidden items, the Details header's colors and the search boxes' fill. "Default"
+//! name color of hidden items, the Details header's colors and the search boxes' colors. "Default"
 //! and the accent's preset colors as one radio group, then "Custom", which opens a hue strip and a
 //! `#RRGGBB` code of its own. Each color has its own code box and keeps what is typed in it apart
 //! from the others.
@@ -37,15 +37,18 @@ pub(crate) enum Pick {
     Divider,
     /// The search boxes' fill (`docs/fork/search-box-color.md`).
     SearchBackground,
+    /// The search boxes' text.
+    SearchText,
 }
 
 impl Pick {
-    pub(super) const ALL: [Self; 5] = [
+    pub(super) const ALL: [Self; 6] = [
         Self::Hidden,
         Self::HeaderBackground,
         Self::HeaderText,
         Self::Divider,
         Self::SearchBackground,
+        Self::SearchText,
     ];
 
     /// Its place in [`Self::ALL`], which is that of its code box and radio group.
@@ -61,6 +64,7 @@ impl Pick {
             Self::HeaderText => "header-text",
             Self::Divider => "header-divider",
             Self::SearchBackground => "search-background",
+            Self::SearchText => "search-text",
         }
     }
 
@@ -72,6 +76,7 @@ impl Pick {
             Self::HeaderText => "header-text-custom",
             Self::Divider => "header-divider-custom",
             Self::SearchBackground => "search-background-custom",
+            Self::SearchText => "search-text-custom",
         }
     }
 
@@ -82,6 +87,7 @@ impl Pick {
             Self::HeaderText => "header-text-hue",
             Self::Divider => "header-divider-hue",
             Self::SearchBackground => "search-background-hue",
+            Self::SearchText => "search-text-hue",
         }
     }
 
@@ -92,6 +98,7 @@ impl Pick {
             Self::HeaderText => "header-text-swatches",
             Self::Divider => "header-divider-swatches",
             Self::SearchBackground => "search-background-swatches",
+            Self::SearchText => "search-text-swatches",
         }
     }
 
@@ -102,6 +109,7 @@ impl Pick {
             Self::HeaderText => "header-text-invalid",
             Self::Divider => "header-divider-invalid",
             Self::SearchBackground => "search-background-invalid",
+            Self::SearchText => "search-text-invalid",
         }
     }
 
@@ -113,6 +121,7 @@ impl Pick {
             Self::HeaderText => t!("settings.header_text"),
             Self::Divider => t!("settings.header_divider_color"),
             Self::SearchBackground => t!("settings.search_background"),
+            Self::SearchText => t!("settings.search_text"),
         }
     }
 
@@ -120,7 +129,10 @@ impl Pick {
     fn default_name(self) -> Cow<'static, str> {
         match self {
             Self::Hidden => t!("settings.hidden_color_default"),
-            Self::HeaderBackground | Self::HeaderText | Self::SearchBackground => {
+            Self::HeaderBackground
+            | Self::HeaderText
+            | Self::SearchBackground
+            | Self::SearchText => {
                 t!("settings.header_color_default")
             }
             Self::Divider => t!("settings.header_divider_auto"),
@@ -139,6 +151,7 @@ impl Pick {
             Self::HeaderText => ink(theme::text_muted().a),
             Self::Divider => ink(theme::line_strong().a),
             Self::SearchBackground => ink(theme::wash().a),
+            Self::SearchText => ink(theme::text().a),
         }
     }
 
@@ -150,6 +163,7 @@ impl Pick {
             Self::HeaderText => s.detail_header_foreground.color(),
             Self::Divider => s.detail_column_divider_color.color(),
             Self::SearchBackground => s.search_box_background.color(),
+            Self::SearchText => s.search_box_foreground.color(),
         }
     }
 
@@ -160,6 +174,7 @@ impl Pick {
             Self::HeaderText => s.detail_header_foreground = ColorChoice::of(color),
             Self::Divider => s.detail_column_divider_color = ColorChoice::of(color),
             Self::SearchBackground => s.search_box_background = ColorChoice::of(color),
+            Self::SearchText => s.search_box_foreground = ColorChoice::of(color),
         }
     }
 }

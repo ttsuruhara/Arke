@@ -1239,7 +1239,10 @@ impl Explorer {
 
         let path_input = cx.new(|cx| TextInput::new(t!("path.placeholder").to_string(), cx));
         let input_focus = path_input.read(cx).focus_handle(cx);
-        let filter_input = cx.new(|cx| TextInput::new(t!("filter.placeholder").to_string(), cx));
+        let filter_input = cx.new(|cx| {
+            TextInput::new(t!("filter.placeholder").to_string(), cx)
+                .placeholder_color(crate::theme::search_placeholder)
+        });
         // Thumbnail and system icon cache is shared app-wide; repaint when new images load.
         let media = MediaStore::global(&services, cx);
         let settings = SettingsStore::global(cx);

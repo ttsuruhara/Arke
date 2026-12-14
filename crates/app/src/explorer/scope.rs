@@ -1037,12 +1037,12 @@ impl Explorer {
                 .rounded(theme::r_4())
                 .cursor_pointer()
                 .when(here, |d| {
-                    d.text_color(theme::text_muted())
+                    d.text_color(theme::search_text_muted())
                         .hover(|s| s.bg(theme::wash_strong()))
                 })
                 .when(!here, |d| {
                     d.bg(theme::signal_wash())
-                        .text_color(theme::text())
+                        .text_color(theme::search_text())
                         .hover(|s| s.bg(theme::wash_strong()))
                 })
                 .text_size(theme::fs_12())
@@ -1051,7 +1051,7 @@ impl Explorer {
                         .path(scope.icon().path())
                         .size(theme::icon_sm())
                         .text_color(if here {
-                            theme::text_subtle()
+                            theme::search_text_subtle()
                         } else {
                             theme::signal()
                         }),
@@ -1074,7 +1074,7 @@ impl Explorer {
                                 .with_transformation(gpui::Transformation::rotate(
                                     gpui::radians(std::f32::consts::FRAC_PI_2),
                                 ))
-                                .text_color(theme::text_subtle()),
+                                .text_color(theme::search_text_subtle()),
                         )
                 })
                 // No tooltip while the strip it opens is showing: it would cover the strip.

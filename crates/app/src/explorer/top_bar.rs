@@ -825,6 +825,7 @@ impl Explorer {
             t!("search.close_to_path"),
         )
         .size(crate::components::IconButtonSize::Compact)
+        .icon_color(theme::search_text_muted())
         .into_div()
         .tooltip_below(t!("search.close_to_path").into_owned())
         .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {

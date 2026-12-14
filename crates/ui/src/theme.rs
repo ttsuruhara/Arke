@@ -1072,14 +1072,26 @@ pub fn header_text_readable() -> bool {
 
 // --- The search boxes (fork: `docs/fork/search-box-color.md`) ---
 
-/// The search boxes' fill (0xRRGGBB), the same in every theme; `NO_ACCENT` keeps the theme's.
+/// The search boxes' fill and text color (0xRRGGBB), the same in every theme; `NO_ACCENT` keeps
+/// the theme's.
 static SEARCH_BG: AtomicU32 = AtomicU32::new(NO_ACCENT);
+static SEARCH_TEXT: AtomicU32 = AtomicU32::new(NO_ACCENT);
 
-/// Sets the search boxes' fill (`None`: the theme's, as before). Returns whether it changed;
-/// windows must repaint if so.
-pub fn set_search_bg(color: Option<u32>) -> bool {
-    let value = color.map_or(NO_ACCENT, |rgb| rgb & 0x00ff_ffff);
-    let changed = SEARCH_BG.swap(value, Ordering::Relaxed) != value;
+/// How the search boxes are colored, as the settings say. `None` colors are the theme's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SearchLook {
+    /// The box's fill, in every state.
+    pub background: Option<u32>,
+    /// What is typed, and, fainter, the placeholder, magnifier and scope.
+    pub text: Option<u32>,
+}
+
+/// Sets how the search boxes are colored. Returns whether it changed; windows must repaint if so.
+pub fn set_search_look(look: SearchLook) -> bool {
+    let stored = |color: Option<u32>| color.map_or(NO_ACCENT, |rgb| rgb & 0x00ff_ffff);
+    let mut changed =
+        SEARCH_BG.swap(stored(look.background), Ordering::Relaxed) != stored(look.background);
+    changed |= SEARCH_TEXT.swap(stored(look.text), Ordering::Relaxed) != stored(look.text);
     if changed {
         touch();
     }
@@ -1091,11 +1103,42 @@ pub fn search_bg_custom() -> Option<Rgba> {
     stored_color(&SEARCH_BG)
 }
 
-/// Whether what is typed in a search box reads on its chosen fill: at least
-/// [`HIDDEN_TEXT_CONTRAST`] (4.5:1). The theme's own always does. A guide for the settings'
-/// warning only.
+/// The search boxes' chosen text color (opaque), `None` when they keep the theme's.
+pub fn search_text_custom() -> Option<Rgba> {
+    stored_color(&SEARCH_TEXT)
+}
+
+/// What is typed in a search box: the chosen color, or the theme's text.
+pub fn search_text() -> Rgba {
+    search_text_custom().unwrap_or_else(text)
+}
+
+/// A search box's secondary text and icons (a typed-in box's magnifier, the scope): the chosen
+/// color as faint as the theme's muted text is, or that text.
+pub fn search_text_muted() -> Rgba {
+    search_text_custom().map_or_else(text_muted, |color| alpha(color, p().a_muted))
+}
+
+/// A search box's faintest text and icons (the placeholder, an empty box's magnifier): the chosen
+/// color as faint as the theme's subtle text is, or that text.
+pub fn search_text_subtle() -> Rgba {
+    search_text_custom().map_or_else(text_subtle, |color| alpha(color, p().a_subtle))
+}
+
+/// A search box's placeholder, for [`crate::text_input::TextInput::placeholder_color`].
+pub fn search_placeholder() -> Hsla {
+    Hsla::from(search_text_subtle())
+}
+
+/// Whether what is typed in a search box reads on its fill, both as they will be drawn, the fill
+/// made opaque (the theme's: over the list's paper): at least [`HIDDEN_TEXT_CONTRAST`] (4.5:1).
+/// The theme's own pair always does. A guide for the settings' warning only.
 pub fn search_text_readable() -> bool {
-    search_bg_custom().is_none_or(|fill| contrast(text(), fill) >= HIDDEN_TEXT_CONTRAST)
+    if search_bg_custom().is_none() && search_text_custom().is_none() {
+        return true;
+    }
+    let fill = search_bg_custom().unwrap_or_else(|| Rgba { a: 1., ..surface() });
+    contrast(search_text(), fill) >= HIDDEN_TEXT_CONTRAST
 }
 
 /// Default accent (Arke orange) as it appears in the light theme, for the settings swatches and hex input.
@@ -2457,30 +2500,59 @@ mod tests {
         set_header_look(theirs);
     }
 
-    /// The search boxes keep the theme's fill until one is chosen; a chosen one is used as it is,
-    /// and the warning follows whether the text reads on it.
+    /// The search boxes keep the theme's colors until others are chosen; chosen ones are used as
+    /// they are, the fainter text at the theme's own steps, and the warning follows whether the
+    /// text reads on the fill.
     #[test]
-    fn the_search_box_fill_is_the_themes_until_one_is_chosen() {
-        set_search_bg(None);
+    fn the_search_boxes_are_the_themes_until_colors_are_chosen() {
+        let theirs = SearchLook::default();
+        set_search_look(theirs);
         assert_eq!(search_bg_custom(), None);
+        assert_eq!(search_text(), text());
+        assert_eq!(search_text_muted(), text_muted());
+        assert_eq!(search_text_subtle(), text_subtle());
+        assert_eq!(search_placeholder(), placeholder());
         assert!(search_text_readable(), "the theme's search box reads");
 
-        assert!(set_search_bg(Some(0xff12_3456)), "a change");
+        assert!(set_search_look(SearchLook {
+            background: Some(0xff12_3456),
+            text: None,
+        }));
         assert!(
-            !set_search_bg(Some(0x0012_3456)),
+            !set_search_look(SearchLook {
+                background: Some(0x0012_3456),
+                text: None,
+            }),
             "the same color, alpha byte dropped"
         );
         assert_eq!(search_bg_custom(), Some(hex(0x0012_3456)));
 
-        let ink = text();
-        let ink_rgb = |c: f32| (c * 255.).round() as u32;
-        set_search_bg(Some(
-            (ink_rgb(ink.r) << 16) | (ink_rgb(ink.g) << 8) | ink_rgb(ink.b),
-        ));
-        assert!(!search_text_readable(), "text on its own color");
+        assert!(set_search_look(SearchLook {
+            background: Some(0x0012_3456),
+            text: Some(0x00ff_ffff),
+        }));
+        assert_eq!(search_text(), hex(0x00ff_ffff));
+        assert_eq!(search_text_muted(), alpha(hex(0x00ff_ffff), p().a_muted));
+        assert_eq!(search_text_subtle(), alpha(hex(0x00ff_ffff), p().a_subtle));
+        assert!(search_text_readable(), "white on dark blue");
 
-        assert!(set_search_bg(None));
-        assert_eq!(search_bg_custom(), None);
+        set_search_look(SearchLook {
+            background: Some(0x00ff_ffff),
+            text: Some(0x00ff_fffe),
+        });
+        assert!(!search_text_readable(), "white on white");
+        set_search_look(SearchLook {
+            background: None,
+            text: Some(0x00ff_ffff),
+        });
+        assert_eq!(
+            search_text_readable(),
+            contrast(hex(0x00ff_ffff), Rgba { a: 1., ..surface() }) >= HIDDEN_TEXT_CONTRAST,
+            "the theme's fill is judged over the list's paper"
+        );
+
+        assert!(set_search_look(theirs));
+        assert_eq!(search_text_custom(), None);
     }
 
     /// Inner corners follow the outer ones: a menu's rows, inset from its sides, round off with

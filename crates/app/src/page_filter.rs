@@ -119,7 +119,9 @@ impl SearchBox {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let input = cx.new(|cx| TextInput::new(SharedString::default(), cx));
+        let input = cx.new(|cx| {
+            TextInput::new(SharedString::default(), cx).placeholder_color(theme::search_placeholder)
+        });
         let events = cx.subscribe_in(&input, window, Self::on_input);
         let watched = page.clone();
         #[expect(
@@ -248,9 +250,9 @@ impl SearchBox {
             .rounded(theme::r_4())
             .text_size(theme::fs_12())
             .when(elsewhere, |d| {
-                d.bg(theme::signal_wash()).text_color(theme::text())
+                d.bg(theme::signal_wash()).text_color(theme::search_text())
             })
-            .when(!elsewhere, |d| d.text_color(theme::text_muted()))
+            .when(!elsewhere, |d| d.text_color(theme::search_text_muted()))
             .child(
                 svg()
                     .path(labels.icon.path())
@@ -259,7 +261,7 @@ impl SearchBox {
                     .text_color(if elsewhere {
                         theme::signal()
                     } else {
-                        theme::text_subtle()
+                        theme::search_text_subtle()
                     }),
             )
             .child(labels.scope.clone())
@@ -274,6 +276,7 @@ impl SearchBox {
             t!("a11y.clear_filter"),
         )
         .size(crate::components::IconButtonSize::Small)
+        .icon_color(theme::search_text_muted())
         .into_div()
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
             cx.stop_propagation();
@@ -360,9 +363,9 @@ impl Render for SearchBox {
                     .size(theme::icon())
                     .flex_none()
                     .text_color(if text || elsewhere {
-                        theme::text_muted()
+                        theme::search_text_muted()
                     } else {
-                        theme::text_subtle()
+                        theme::search_text_subtle()
                     }),
             )
             .child(

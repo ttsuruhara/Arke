@@ -73,8 +73,11 @@ pub(super) struct Search {
 impl Search {
     /// An empty box, Tab stops at it.
     pub(super) fn new(window: &mut Window, cx: &mut Context<SettingsPanel>) -> Self {
-        let input =
-            cx.new(|cx| TextInput::new(t!("settings.find_setting").to_string(), cx).key_stop());
+        let input = cx.new(|cx| {
+            TextInput::new(t!("settings.find_setting").to_string(), cx)
+                .key_stop()
+                .placeholder_color(theme::search_placeholder)
+        });
         let subscription = cx.subscribe_in(&input, window, SettingsPanel::on_settings_search);
         Self {
             input,
@@ -524,9 +527,9 @@ pub(super) fn search_box(
                 .size(theme::icon())
                 .flex_none()
                 .text_color(if typed {
-                    theme::text_muted()
+                    theme::search_text_muted()
                 } else {
-                    theme::text_subtle()
+                    theme::search_text_subtle()
                 }),
         )
         .child(
@@ -548,6 +551,7 @@ fn clear_button(cx: &mut Context<SettingsPanel>) -> impl IntoElement {
         t!("a11y.clear_filter"),
     )
     .size(crate::components::IconButtonSize::Small)
+    .icon_color(theme::search_text_muted())
     .into_div()
     .on_click(cx.listener(|this, _, window, cx| {
         let input = this.search.input.clone();

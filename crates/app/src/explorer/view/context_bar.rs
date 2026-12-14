@@ -126,7 +126,9 @@ impl Explorer {
             .border_1()
             .map(|d| {
                 let (fill, line) = crate::components::search_box_field(focused, active);
-                d.bg(fill).border_color(line)
+                d.bg(fill)
+                    .border_color(line)
+                    .when_some(theme::search_text_custom(), Styled::text_color)
             })
             .children(lead_chip)
             .when(!in_path, |d| {
@@ -136,9 +138,9 @@ impl Explorer {
                         .size(theme::icon())
                         .flex_none()
                         .text_color(if active {
-                            theme::text_muted()
+                            theme::search_text_muted()
                         } else {
-                            theme::text_subtle()
+                            theme::search_text_subtle()
                         }),
                 )
             })
@@ -153,7 +155,7 @@ impl Explorer {
                         .when(summary, |d| {
                             d.relative()
                                 .truncate()
-                                .text_color(theme::text())
+                                .text_color(theme::search_text())
                                 .child(self.search_summary_measure())
                                 .child(typed)
                         })
@@ -193,6 +195,7 @@ impl Explorer {
     fn filter_clear(cx: &mut Context<Self>) -> impl IntoElement {
         crate::components::IconButton::new("filter-clear", Icon::Close, t!("a11y.clear_filter"))
             .size(crate::components::IconButtonSize::Small)
+            .icon_color(theme::search_text_muted())
             .into_div()
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.reset_filter(cx);

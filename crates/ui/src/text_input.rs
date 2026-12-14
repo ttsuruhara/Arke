@@ -17,7 +17,7 @@ use std::sync::OnceLock;
 use gpui::{
     AnimationExt as _, AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, CursorStyle,
     DispatchPhase, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
-    FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId, LineLayout, MouseButton,
+    FocusHandle, Focusable, GlobalElementId, Hsla, KeyBinding, LayoutId, LineLayout, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine,
     SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, anchored,
     deferred, div, fill, point, prelude::*, px, relative, size, svg,
@@ -149,6 +149,8 @@ pub struct TextInput {
     focus_handle: FocusHandle,
     content: SharedString,
     placeholder: SharedString,
+    /// The placeholder's color, read as it is drawn ([`Self::placeholder_color`]).
+    placeholder_color: fn() -> Hsla,
     selected_range: Range<usize>,
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
@@ -272,12 +274,21 @@ impl TextInput {
         self
     }
 
+    /// Draws the placeholder in `color`, read each time it is drawn, instead of the theme's (the
+    /// search boxes': `theme::search_placeholder`).
+    #[must_use]
+    pub fn placeholder_color(mut self, color: fn() -> Hsla) -> Self {
+        self.placeholder_color = color;
+        self
+    }
+
     /// An empty text box showing `placeholder`.
     pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
             content: SharedString::default(),
             placeholder: placeholder.into(),
+            placeholder_color: theme::placeholder,
             selected_range: 0..0,
             selection_reversed: false,
             marked_range: None,
@@ -1601,7 +1612,7 @@ impl Element for TextElement {
         let style = window.text_style();
 
         let (display_text, text_color) = if content.is_empty() {
-            (input.placeholder.clone(), theme::placeholder())
+            (input.placeholder.clone(), (input.placeholder_color)())
         } else if input.masked {
             (
                 SharedString::from(MASK.repeat(content.chars().count())),

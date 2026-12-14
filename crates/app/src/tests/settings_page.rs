@@ -253,11 +253,12 @@ fn header_color_codes_apply_to_their_own_color(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("header-colors-faint").is_none());
 }
 
-/// Fork (`docs/fork/search-box-color.md`): the search boxes' fill has its own Custom and code. A
-/// code fills the search boxes in every state and leaves the path bar the theme's; a fill the text
-/// is faint on warns, and "Theme default" puts the theme's back.
+/// Fork (`docs/fork/search-box-color.md`): the search boxes' fill and text each have their own
+/// Custom and code. A fill code fills the search boxes in every state and leaves the path bar the
+/// theme's; a chosen text color is the boxes' text, fainter for the placeholder; text faint on the
+/// fill warns, and "Theme default" puts the theme's back.
 #[gpui::test]
-fn the_search_box_fill_is_picked_on_its_own(cx: &mut TestAppContext) {
+fn the_search_box_colors_are_picked_on_their_own(cx: &mut TestAppContext) {
     use crate::settings::{HeaderColor, SearchBoxColor, SettingsStore};
     use crate::workspace::ColorPick;
     use gpui::Focusable;
@@ -269,31 +270,38 @@ fn the_search_box_fill_is_picked_on_its_own(cx: &mut TestAppContext) {
     let settings = |cx: &mut VisualTestContext| {
         cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.clone())
     };
+    let change = |cx: &mut VisualTestContext, f: fn(&mut crate::settings::Settings)| {
+        cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
+        cx.run_until_parked();
+    };
     let theirs = crate::components::search_field(false, false);
     assert_eq!(crate::components::search_box_field(false, false), theirs);
+    assert_eq!(crate::theme::search_text(), crate::theme::text());
 
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
     settings_category(cx, &t!("settings.appearance"));
-    assert!(cx.debug_bounds("search-background-sample").is_some());
-    assert!(cx.debug_bounds("search-background-faint").is_none());
-    // Its Custom is the page's last: after the accent's, the hidden items' and the header's.
+    assert!(cx.debug_bounds("search-colors-sample").is_some());
+    assert!(cx.debug_bounds("search-colors-sample-empty").is_some());
+    assert!(cx.debug_bounds("search-colors-faint").is_none());
+    // The page's last two Customs: the search boxes' fill, then their text.
     screen::connect(cx);
-    let custom = screen::Screen::read(cx)
+    let customs: Vec<_> = screen::Screen::read(cx)
         .with_role("Button")
         .filter(|n| n.label() == t!("settings.custom"))
-        .last()
-        .expect("the search boxes' fill should have its own Custom")
-        .id();
-    cx.simulate_a11y_action(custom, gpui::AccessibleAction::Expand);
+        .map(|n| n.id())
+        .collect();
+    assert!(customs.len() >= 2, "{customs:?}");
+    cx.simulate_a11y_action(customs[customs.len() - 2], gpui::AccessibleAction::Expand);
     cx.run_until_parked();
     assert!(cx.debug_bounds("search-background-code").is_some());
+    assert!(cx.debug_bounds("search-text-code").is_none());
     assert!(cx.debug_bounds("header-background-code").is_none());
 
     let input = read_settings(&ws, cx, |p, _| {
         p.color_input_for_test(ColorPick::SearchBackground)
     })
-    .expect("settings page should have the search boxes' code");
+    .expect("settings page should have the search boxes' fill code");
     cx.update(|window, cx| {
         let handle = input.focus_handle(cx);
         window.focus(&handle, cx);
@@ -302,6 +310,7 @@ fn the_search_box_fill_is_picked_on_its_own(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let s = settings(cx);
     assert_eq!(s.search_box_background, SearchBoxColor::Color(0x0030_343b));
+    assert_eq!(s.search_box_foreground, SearchBoxColor::Default);
     assert_eq!(s.detail_header_background, HeaderColor::Default);
     let chosen = gpui::rgb(0x0030_343b);
     for (focused, typed) in [(false, false), (false, true), (true, false)] {
@@ -314,30 +323,37 @@ fn the_search_box_fill_is_picked_on_its_own(cx: &mut TestAppContext) {
         theirs,
         "the path bar keeps the theme's"
     );
+    let other = read_settings(&ws, cx, |p, _| {
+        p.color_input_for_test(ColorPick::SearchText)
+    })
+    .expect("the search boxes' text code");
+    assert_eq!(other.update(cx, |i, _| i.text().to_string()), "");
 
-    // The theme's own text color as the fill: what is typed can't be read.
-    let ink = crate::theme::text();
-    let byte = |c: f32| (c * 255.).round() as u32;
-    let ink = (byte(ink.r) << 16) | (byte(ink.g) << 8) | byte(ink.b);
-    cx.update(|_, cx| {
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(
-                |st| st.search_box_background = SearchBoxColor::Color(ink),
-                cx,
-            );
-        });
+    // A light text on the dark fill: the boxes' text, the placeholder fainter, no warning.
+    change(cx, |st| {
+        st.search_box_foreground = SearchBoxColor::Color(0x00f0_f0f0);
     });
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("search-background-faint").is_some());
+    assert_eq!(crate::theme::search_text(), gpui::rgb(0x00f0_f0f0));
+    let placeholder = gpui::Rgba::from(crate::theme::search_placeholder());
+    assert!(
+        placeholder.a < 1.,
+        "the placeholder is fainter: {placeholder:?}"
+    );
+    assert!(cx.debug_bounds("search-colors-faint").is_none());
 
-    cx.update(|_, cx| {
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.search_box_background = SearchBoxColor::Default, cx);
-        });
+    // The text in the fill's own color can't be read.
+    change(cx, |st| {
+        st.search_box_foreground = SearchBoxColor::Color(0x0030_343b);
     });
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("search-background-faint").is_none());
+    assert!(cx.debug_bounds("search-colors-faint").is_some());
+
+    change(cx, |st| {
+        st.search_box_background = SearchBoxColor::Default;
+        st.search_box_foreground = SearchBoxColor::Default;
+    });
+    assert!(cx.debug_bounds("search-colors-faint").is_none());
     assert_eq!(crate::components::search_box_field(false, false), theirs);
+    assert_eq!(crate::theme::search_text(), crate::theme::text());
 }
 
 /// "Show in folder" of other programs only reaches Arke through the folder handler setting, so its

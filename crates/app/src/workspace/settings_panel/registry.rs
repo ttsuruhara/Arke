@@ -582,7 +582,7 @@ pub(super) static ROWS: &[Row] = &[
     )))),
     // Fork: the name color of hidden items, right under the accent.
     Row::new(
-        (P::Appearance, G::Colors, 32),
+        (P::Appearance, G::Colors, 31),
         "hidden-color",
         "settings.hidden_color",
         hidden_color::hidden_color,
@@ -594,7 +594,7 @@ pub(super) static ROWS: &[Row] = &[
     // Fork: the Details header's colors and its column dividers, under the hidden items' color.
     // The title row holds nothing; each of its lines is reset on its own.
     Row::new(
-        (P::Appearance, G::Colors, 33),
+        (P::Appearance, G::Colors, 32),
         "header-colors",
         "settings.header_colors",
         header_colors::header_colors,
@@ -603,7 +603,7 @@ pub(super) static ROWS: &[Row] = &[
         "column", "header", "details", "color", "colour", "divider", "line",
     ]),
     Row::new(
-        (P::Appearance, G::Colors, 34),
+        (P::Appearance, G::Colors, 33),
         "header-background",
         "settings.header_background",
         header_colors::header_background,
@@ -617,7 +617,7 @@ pub(super) static ROWS: &[Row] = &[
         )
     ))),
     Row::new(
-        (P::Appearance, G::Colors, 35),
+        (P::Appearance, G::Colors, 34),
         "header-text",
         "settings.header_text",
         header_colors::header_text,
@@ -631,7 +631,7 @@ pub(super) static ROWS: &[Row] = &[
         )
     ))),
     Row::new(
-        (P::Appearance, G::Colors, 36),
+        (P::Appearance, G::Colors, 35),
         "header-dividers",
         "settings.header_dividers",
         header_colors::header_dividers,
@@ -642,7 +642,7 @@ pub(super) static ROWS: &[Row] = &[
         s.detail_column_dividers.0
     ))),
     Row::new(
-        (P::Appearance, G::Colors, 37),
+        (P::Appearance, G::Colors, 36),
         "header-divider-color",
         "settings.header_divider_color",
         header_colors::header_divider_color,
@@ -655,18 +655,40 @@ pub(super) static ROWS: &[Row] = &[
             s.detail_column_divider_color.color()
         )
     ))),
-    // Fork: the search boxes' fill, under the header's colors.
+    // Fork: the search boxes' colors, under the header's, laid out as they are.
+    Row::new(
+        (P::Appearance, G::Colors, 37),
+        "search-colors",
+        "settings.search_colors",
+        search_color::search_colors,
+    )
+    .words(&["search", "box", "field", "color", "colour"]),
     Row::new(
         (P::Appearance, G::Colors, 38),
         "search-background",
         "settings.search_background",
-        search_color::search_color,
+        search_color::search_background,
     )
+    .sub()
     .words(&["search", "box", "field", "background", "color", "colour"])
     .holds(plain!(search_box_background, |s| Cow::Owned(
         color_pick::label(
             color_pick::Pick::SearchBackground,
             s.search_box_background.color()
+        )
+    ))),
+    Row::new(
+        (P::Appearance, G::Colors, 39),
+        "search-text",
+        "settings.search_text",
+        search_color::search_text,
+    )
+    .sub()
+    .words(&["search", "box", "field", "text", "font", "color", "colour"])
+    .holds(plain!(search_box_foreground, |s| Cow::Owned(
+        color_pick::label(
+            color_pick::Pick::SearchText,
+            s.search_box_foreground.color()
         )
     ))),
     // The window background: the material (Windows 11), and the tint as its line, or the card's

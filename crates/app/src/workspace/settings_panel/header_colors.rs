@@ -66,8 +66,9 @@ pub(super) fn header_divider_color(p: &Page<'_>, cx: &mut Context<SettingsPanel>
     )
 }
 
-/// One of the card's colors: its name and current choice on a line, the swatches under it.
-fn sub_row_over(
+/// One of the card's colors: its name and current choice on a line, the swatches under it. The
+/// search boxes' card (`search_color.rs`) lays its colors out the same.
+pub(super) fn sub_row_over(
     pick: Pick,
     title: Cow<'static, str>,
     p: &Page<'_>,

@@ -967,8 +967,9 @@ pub(crate) struct Settings {
     pub(crate) detail_header_foreground: HeaderColor,
     pub(crate) detail_column_dividers: OnByDefault,
     pub(crate) detail_column_divider_color: DividerColor,
-    /// The search boxes' fill (fork: `docs/fork/search-box-color.md`).
+    /// The search boxes' fill and text color (fork: `docs/fork/search-box-color.md`).
     pub(crate) search_box_background: SearchBoxColor,
+    pub(crate) search_box_foreground: SearchBoxColor,
     pub(crate) tint: Tint,
     /// Stored as `mica` plus `backdrop: "acrylic"` for Acrylic, see [`downgrade_material`].
     pub(crate) material: Material,
@@ -1251,6 +1252,7 @@ impl Default for Settings {
             detail_column_dividers: OnByDefault(true),
             detail_column_divider_color: DividerColor::Default,
             search_box_background: SearchBoxColor::Default,
+            search_box_foreground: SearchBoxColor::Default,
             tint: Tint::default(),
             material: Material::default(),
             dark_shade: DarkShade::default(),
