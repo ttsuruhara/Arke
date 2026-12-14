@@ -46,10 +46,18 @@ pub fn search_field(focused: bool, typed: bool) -> (Rgba, Rgba) {
     }
 }
 
-/// The frame of a search box (a magnifier, the input, and a small × [`super::IconButton`] once
-/// something is typed): a [`field_frame`] colored as [`search_field`].
-pub fn search_frame(focused: bool, typed: bool) -> Div {
+/// A search box's own fill and line: as [`search_field`], but filled in the color chosen for the
+/// search boxes in every state when there is one (fork: `docs/fork/search-box-color.md`). The
+/// path bar keeps [`search_field`].
+pub fn search_box_field(focused: bool, typed: bool) -> (Rgba, Rgba) {
     let (fill, line) = search_field(focused, typed);
+    (theme::search_bg_custom().unwrap_or(fill), line)
+}
+
+/// The frame of a search box (a magnifier, the input, and a small × [`super::IconButton`] once
+/// something is typed): a [`field_frame`] colored as [`search_box_field`].
+pub fn search_frame(focused: bool, typed: bool) -> Div {
+    let (fill, line) = search_box_field(focused, typed);
     div()
         .h(theme::h_ctl())
         .pl(theme::s_12())

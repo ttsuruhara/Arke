@@ -43,6 +43,8 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
         dividers: look.detail_column_dividers.0,
         divider: look.detail_column_divider_color.color(),
     });
+    // The search boxes' fill, the same in every theme too (fork).
+    theme::set_search_bg(look.search_box_background.color());
     theme::set_tint(match look.tint {
         crate::settings::Tint::None | crate::settings::Tint::Paper => None,
         crate::settings::Tint::Accent => Some(accent.unwrap_or(theme::ARKE_ACCENT)),

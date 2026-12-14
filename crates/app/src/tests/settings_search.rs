@@ -200,6 +200,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.header_text",
                 "settings.header_dividers",
                 "settings.header_divider_color",
+                "settings.search_background",
                 "settings.tint",
                 "settings.background",
                 "settings.font",

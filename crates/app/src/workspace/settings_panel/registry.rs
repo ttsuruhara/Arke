@@ -15,8 +15,8 @@ use rust_i18n::t;
 use super::rows::{group_with, needs};
 use super::{
     Page, SettingsPanel, about, appearance, arrangement, color_pick, context_menu, files, general,
-    header_colors, hidden_color, reset, search, search_page, shortcuts, sorting, startup,
-    tabs_sidebar,
+    header_colors, hidden_color, reset, search, search_color, search_page, shortcuts, sorting,
+    startup, tabs_sidebar,
 };
 use crate::assets::Icon;
 use crate::settings::Settings;
@@ -653,6 +653,20 @@ pub(super) static ROWS: &[Row] = &[
         color_pick::label(
             color_pick::Pick::Divider,
             s.detail_column_divider_color.color()
+        )
+    ))),
+    // Fork: the search boxes' fill, under the header's colors.
+    Row::new(
+        (P::Appearance, G::Colors, 38),
+        "search-background",
+        "settings.search_background",
+        search_color::search_color,
+    )
+    .words(&["search", "box", "field", "background", "color", "colour"])
+    .holds(plain!(search_box_background, |s| Cow::Owned(
+        color_pick::label(
+            color_pick::Pick::SearchBackground,
+            s.search_box_background.color()
         )
     ))),
     // The window background: the material (Windows 11), and the tint as its line, or the card's

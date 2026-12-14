@@ -1,6 +1,7 @@
 //! Colors the user may pick in place of the theme's own (fork): the name color of hidden items
 //! (`docs/fork/hidden-file-color.md`) and the Details header and its column dividers
-//! (`docs/fork/details-column-appearance.md`).
+//! (`docs/fork/details-column-appearance.md`), and the search boxes' fill
+//! (`docs/fork/search-box-color.md`).
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -23,6 +24,8 @@ pub(crate) type HiddenColor = ColorChoice;
 pub(crate) type HeaderColor = ColorChoice;
 /// The color of the lines between the Details header's columns.
 pub(crate) type DividerColor = ColorChoice<true>;
+/// The search boxes' fill.
+pub(crate) type SearchBoxColor = ColorChoice;
 
 impl<const AUTO: bool> ColorChoice<AUTO> {
     /// The chosen color, `None` for the theme's own.
@@ -89,7 +92,7 @@ impl Default for OnByDefault {
 mod tests {
     use std::path::Path;
 
-    use super::{DividerColor, HeaderColor, HiddenColor, OnByDefault};
+    use super::{DividerColor, HeaderColor, HiddenColor, OnByDefault, SearchBoxColor};
     use crate::settings::{Settings, parse_settings};
 
     fn read(json: &[u8]) -> Settings {
@@ -187,6 +190,29 @@ mod tests {
         assert_eq!(s.detail_header_foreground, HeaderColor::Color(0x00e0_e3e8));
         assert_eq!(s.detail_column_dividers, OnByDefault(true));
         assert_eq!(s.detail_column_divider_color, DividerColor::Default);
+        assert_eq!(s.ui_scale, 120);
+    }
+
+    /// From before the search boxes' fill: the theme's, saved as `"default"`. A color is read and
+    /// saved on its own; one that can't be read puts back only this setting.
+    #[test]
+    fn the_search_box_fill_is_the_themes_until_one_is_chosen() {
+        let s = read(br#"{"show_hidden": true}"#);
+        assert_eq!(s.search_box_background, SearchBoxColor::Default);
+        assert_eq!(
+            serde_json::to_value(&s).unwrap()["search_box_background"],
+            "default"
+        );
+
+        let s = read(br##"{"search_box_background": "#30343B"}"##);
+        assert_eq!(s.search_box_background, SearchBoxColor::Color(0x0030_343b));
+        assert_eq!(
+            serde_json::to_value(&s).unwrap()["search_box_background"],
+            "#30343b"
+        );
+
+        let s = read(br#"{"search_box_background": 5, "ui_scale": 120}"#);
+        assert_eq!(s.search_box_background, SearchBoxColor::Default);
         assert_eq!(s.ui_scale, 120);
     }
 }

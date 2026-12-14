@@ -125,7 +125,7 @@ impl Explorer {
             .rounded(theme::r_8())
             .border_1()
             .map(|d| {
-                let (fill, line) = crate::components::search_field(focused, active);
+                let (fill, line) = crate::components::search_box_field(focused, active);
                 d.bg(fill).border_color(line)
             })
             .children(lead_chip)

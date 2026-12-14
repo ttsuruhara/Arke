@@ -1070,6 +1070,34 @@ pub fn header_text_readable() -> bool {
     contrast(header_text(), header_ground()) >= HIDDEN_TEXT_CONTRAST
 }
 
+// --- The search boxes (fork: `docs/fork/search-box-color.md`) ---
+
+/// The search boxes' fill (0xRRGGBB), the same in every theme; `NO_ACCENT` keeps the theme's.
+static SEARCH_BG: AtomicU32 = AtomicU32::new(NO_ACCENT);
+
+/// Sets the search boxes' fill (`None`: the theme's, as before). Returns whether it changed;
+/// windows must repaint if so.
+pub fn set_search_bg(color: Option<u32>) -> bool {
+    let value = color.map_or(NO_ACCENT, |rgb| rgb & 0x00ff_ffff);
+    let changed = SEARCH_BG.swap(value, Ordering::Relaxed) != value;
+    if changed {
+        touch();
+    }
+    changed
+}
+
+/// The search boxes' chosen fill (opaque), `None` when they keep the theme's.
+pub fn search_bg_custom() -> Option<Rgba> {
+    stored_color(&SEARCH_BG)
+}
+
+/// Whether what is typed in a search box reads on its chosen fill: at least
+/// [`HIDDEN_TEXT_CONTRAST`] (4.5:1). The theme's own always does. A guide for the settings'
+/// warning only.
+pub fn search_text_readable() -> bool {
+    search_bg_custom().is_none_or(|fill| contrast(text(), fill) >= HIDDEN_TEXT_CONTRAST)
+}
+
 /// Default accent (Arke orange) as it appears in the light theme, for the settings swatches and hex input.
 pub const ARKE_ACCENT: u32 = 0x00c2_410c;
 
@@ -2427,6 +2455,32 @@ mod tests {
             ..theirs
         }));
         set_header_look(theirs);
+    }
+
+    /// The search boxes keep the theme's fill until one is chosen; a chosen one is used as it is,
+    /// and the warning follows whether the text reads on it.
+    #[test]
+    fn the_search_box_fill_is_the_themes_until_one_is_chosen() {
+        set_search_bg(None);
+        assert_eq!(search_bg_custom(), None);
+        assert!(search_text_readable(), "the theme's search box reads");
+
+        assert!(set_search_bg(Some(0xff12_3456)), "a change");
+        assert!(
+            !set_search_bg(Some(0x0012_3456)),
+            "the same color, alpha byte dropped"
+        );
+        assert_eq!(search_bg_custom(), Some(hex(0x0012_3456)));
+
+        let ink = text();
+        let ink_rgb = |c: f32| (c * 255.).round() as u32;
+        set_search_bg(Some(
+            (ink_rgb(ink.r) << 16) | (ink_rgb(ink.g) << 8) | ink_rgb(ink.b),
+        ));
+        assert!(!search_text_readable(), "text on its own color");
+
+        assert!(set_search_bg(None));
+        assert_eq!(search_bg_custom(), None);
     }
 
     /// Inner corners follow the outer ones: a menu's rows, inset from its sides, round off with

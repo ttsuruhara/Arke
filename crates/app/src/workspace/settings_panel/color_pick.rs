@@ -1,7 +1,8 @@
 //! Settings › Appearance: a color that may be the theme's own or one the user picks (fork): the
-//! name color of hidden items and the Details header's colors. "Default" and the accent's preset
-//! colors as one radio group, then "Custom", which opens a hue strip and a `#RRGGBB` code of its
-//! own. Each color has its own code box and keeps what is typed in it apart from the others.
+//! name color of hidden items, the Details header's colors and the search boxes' fill. "Default"
+//! and the accent's preset colors as one radio group, then "Custom", which opens a hue strip and a
+//! `#RRGGBB` code of its own. Each color has its own code box and keeps what is typed in it apart
+//! from the others.
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -34,14 +35,17 @@ pub(crate) enum Pick {
     HeaderText,
     /// The lines between the Details header's columns.
     Divider,
+    /// The search boxes' fill (`docs/fork/search-box-color.md`).
+    SearchBackground,
 }
 
 impl Pick {
-    pub(super) const ALL: [Self; 4] = [
+    pub(super) const ALL: [Self; 5] = [
         Self::Hidden,
         Self::HeaderBackground,
         Self::HeaderText,
         Self::Divider,
+        Self::SearchBackground,
     ];
 
     /// Its place in [`Self::ALL`], which is that of its code box and radio group.
@@ -56,6 +60,7 @@ impl Pick {
             Self::HeaderBackground => "header-background",
             Self::HeaderText => "header-text",
             Self::Divider => "header-divider",
+            Self::SearchBackground => "search-background",
         }
     }
 
@@ -66,6 +71,7 @@ impl Pick {
             Self::HeaderBackground => "header-background-custom",
             Self::HeaderText => "header-text-custom",
             Self::Divider => "header-divider-custom",
+            Self::SearchBackground => "search-background-custom",
         }
     }
 
@@ -75,6 +81,7 @@ impl Pick {
             Self::HeaderBackground => "header-background-hue",
             Self::HeaderText => "header-text-hue",
             Self::Divider => "header-divider-hue",
+            Self::SearchBackground => "search-background-hue",
         }
     }
 
@@ -84,6 +91,7 @@ impl Pick {
             Self::HeaderBackground => "header-background-swatches",
             Self::HeaderText => "header-text-swatches",
             Self::Divider => "header-divider-swatches",
+            Self::SearchBackground => "search-background-swatches",
         }
     }
 
@@ -93,6 +101,7 @@ impl Pick {
             Self::HeaderBackground => "header-background-invalid",
             Self::HeaderText => "header-text-invalid",
             Self::Divider => "header-divider-invalid",
+            Self::SearchBackground => "search-background-invalid",
         }
     }
 
@@ -103,6 +112,7 @@ impl Pick {
             Self::HeaderBackground => t!("settings.header_background"),
             Self::HeaderText => t!("settings.header_text"),
             Self::Divider => t!("settings.header_divider_color"),
+            Self::SearchBackground => t!("settings.search_background"),
         }
     }
 
@@ -110,7 +120,9 @@ impl Pick {
     fn default_name(self) -> Cow<'static, str> {
         match self {
             Self::Hidden => t!("settings.hidden_color_default"),
-            Self::HeaderBackground | Self::HeaderText => t!("settings.header_color_default"),
+            Self::HeaderBackground | Self::HeaderText | Self::SearchBackground => {
+                t!("settings.header_color_default")
+            }
             Self::Divider => t!("settings.header_divider_auto"),
         }
     }
@@ -126,6 +138,7 @@ impl Pick {
             },
             Self::HeaderText => ink(theme::text_muted().a),
             Self::Divider => ink(theme::line_strong().a),
+            Self::SearchBackground => ink(theme::wash().a),
         }
     }
 
@@ -136,6 +149,7 @@ impl Pick {
             Self::HeaderBackground => s.detail_header_background.color(),
             Self::HeaderText => s.detail_header_foreground.color(),
             Self::Divider => s.detail_column_divider_color.color(),
+            Self::SearchBackground => s.search_box_background.color(),
         }
     }
 
@@ -145,6 +159,7 @@ impl Pick {
             Self::HeaderBackground => s.detail_header_background = ColorChoice::of(color),
             Self::HeaderText => s.detail_header_foreground = ColorChoice::of(color),
             Self::Divider => s.detail_column_divider_color = ColorChoice::of(color),
+            Self::SearchBackground => s.search_box_background = ColorChoice::of(color),
         }
     }
 }
@@ -356,7 +371,7 @@ impl SettingsPanel {
         subscriptions: &mut Vec<gpui::Subscription>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> [CodeBox; 4] {
+    ) -> [CodeBox; Pick::ALL.len()] {
         Pick::ALL.map(|pick| {
             let input = cx.new(|cx| {
                 let mut input = TextInput::new("#RRGGBB", cx).key_stop();

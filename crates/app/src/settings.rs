@@ -19,7 +19,9 @@ use crate::explorer::{IconSize, ViewMode};
 mod color_choice;
 mod read;
 
-pub(crate) use color_choice::{ColorChoice, DividerColor, HeaderColor, HiddenColor, OnByDefault};
+pub(crate) use color_choice::{
+    ColorChoice, DividerColor, HeaderColor, HiddenColor, OnByDefault, SearchBoxColor,
+};
 
 /// Debounce for coalescing consecutive changes into one write.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
@@ -965,6 +967,8 @@ pub(crate) struct Settings {
     pub(crate) detail_header_foreground: HeaderColor,
     pub(crate) detail_column_dividers: OnByDefault,
     pub(crate) detail_column_divider_color: DividerColor,
+    /// The search boxes' fill (fork: `docs/fork/search-box-color.md`).
+    pub(crate) search_box_background: SearchBoxColor,
     pub(crate) tint: Tint,
     /// Stored as `mica` plus `backdrop: "acrylic"` for Acrylic, see [`downgrade_material`].
     pub(crate) material: Material,
@@ -1246,6 +1250,7 @@ impl Default for Settings {
             detail_header_foreground: HeaderColor::Default,
             detail_column_dividers: OnByDefault(true),
             detail_column_divider_color: DividerColor::Default,
+            search_box_background: SearchBoxColor::Default,
             tint: Tint::default(),
             material: Material::default(),
             dark_shade: DarkShade::default(),

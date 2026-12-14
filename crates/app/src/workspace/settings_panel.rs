@@ -55,6 +55,7 @@ mod registry;
 mod reset;
 mod rows;
 mod search;
+mod search_color;
 mod search_page;
 mod shortcuts;
 mod sorting;
