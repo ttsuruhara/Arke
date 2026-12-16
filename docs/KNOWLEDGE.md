@@ -70,13 +70,11 @@ Git には特定のパスを取り込み対象から恒久的に外す機能が�
 - 全体で失敗したテストは、同じコマンドに `--test-threads 1 -E 'test(=テスト名)'` を足して
   切り分ける。新規フォルダーの名前変更待ちと設定検索の `every_page_is_searched` は単独で通った。
   設定検索は [既定の制限時間](../.config/nextest.toml)の 30 秒に達することがある。
-  `d198792a` では `--test-threads 8` を指定すると両方とも全体実行で通り、3,456 件中
-  3,455 件が成功した(再試行なし、別途 63 件をスキップ)。
-- [中国語ファイル名のテスト](../crates/app/src/tests/listing.rs) の
-  `chinese_file_names_sort_without_panic` は日本語環境で単独でも失敗した。
-  [名前順](../crates/core/src/collate.rs)は Windows のユーザー設定に従う。
-  この PC では Arke も `StrCmpLogicalW` も「照片.png」を「報告_2.docx」より前に置くが、
-  テストは最後に来ると決めている。
+  この PC では `--test-threads 8` を指定すると両方とも全体実行で通った。
+- 漢字の並び順は Windows の地域設定に従う。たとえば日本語環境では「照片.png」が
+  「報告_2.docx」より前に来る。[一覧のテスト](../crates/app/src/tests/listing.rs)では
+  全項目の表示、フォルダー優先、数字の自然順を確認する。漢字を含むファイル名の順序は
+  [コアのテスト](../crates/core/src/collate.rs)で同じ名前を使い、`StrCmpLogicalW` と照合する。
 
 ### 設定の行を足すと、設定検索の中国語テストが言語を巻き込んで落ちることがある
 

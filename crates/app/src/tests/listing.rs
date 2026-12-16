@@ -515,23 +515,27 @@ fn chinese_file_names_sort_without_panic(cx: &mut TestAppContext) {
         r"C:\zh",
         vec![
             file("報表_10.xlsx", 1),
-            file("報告_2.docx", 1),
             file("報告_10.docx", 1),
+            file("報告_2.docx", 1),
             file("照片.png", 1),
             dir("專案"),
         ],
     );
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\zh");
     wait_until(cx, &view, "load", loaded(r"C:\zh"));
-    assert_eq!(
-        view.update(cx, |v, _| names(v)),
-        [
-            "專案",
-            "報告_2.docx",
-            "報告_10.docx",
-            "報表_10.xlsx",
-            "照片.png"
-        ]
+    // The order of different Han characters depends on the user's locale. The core
+    // collation test checks these names against Explorer. Here only the folder's
+    // position and the numeric order of the two reports are independent of locale.
+    let listed = view.update(cx, |v, _| names(v));
+    assert_eq!(listed.len(), 5);
+    assert_eq!(listed[0], "專案");
+    assert!(listed.iter().any(|name| name == "報表_10.xlsx"));
+    assert!(listed.iter().any(|name| name == "照片.png"));
+    assert!(
+        listed
+            .windows(2)
+            .any(|pair| pair == ["報告_2.docx", "報告_10.docx"]),
+        "{listed:?}"
     );
 }
 
