@@ -44,6 +44,7 @@ Arke そのものの説明・機能・ダウンロード・FAQ は本家の
 
 | 日付 | 変更 |
 |---|---|
+| 2026-12-16 | [ファイル選択時の背景の不透明度を調整する仕様と実装計画](docs/fork/file-selection-opacity.md)を追加した |
 | 2026-12-13 | [詳細表示の列ヘッダー配色と仕切り線の仕様](docs/fork/details-column-appearance.md)を追加した |
 | 2026-12-13 | [お気に入りの枠を縮めずに左のタブ一覧の高さを自動調整する仕様と実装計画](docs/fork/vertical-tabs-height.md)を追加した |
 | 2026-12-13 | [隠しファイルの文字色の仕様](docs/fork/hidden-file-color.md)を追加した |
