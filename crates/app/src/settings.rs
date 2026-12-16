@@ -21,6 +21,7 @@ mod read;
 
 pub(crate) use color_choice::{
     ColorChoice, DividerColor, HeaderColor, HiddenColor, OnByDefault, SearchBoxColor,
+    SelectionOpacity,
 };
 
 /// Debounce for coalescing consecutive changes into one write.
@@ -959,6 +960,7 @@ pub(crate) struct Settings {
     /// The layout editor has shown, once, the tip on how it works (`workspace/edit_layout.rs`).
     pub(crate) layout_tip_seen: bool,
     pub(crate) accent: Accent,
+    pub(crate) file_selection_opacity: SelectionOpacity,
     /// Name color of items with the Hidden attribute (fork).
     pub(crate) hidden_file_color: HiddenColor,
     /// The Details header's background and text color, and the lines between its columns
@@ -1246,6 +1248,7 @@ impl Default for Settings {
             favorite_icons: crate::favorite_icons::FavoriteIcons::default(),
             theme: ThemeMode::default(),
             accent: Accent::default(),
+            file_selection_opacity: SelectionOpacity::default(),
             hidden_file_color: HiddenColor::Default,
             detail_header_background: HeaderColor::Default,
             detail_header_foreground: HeaderColor::Default,

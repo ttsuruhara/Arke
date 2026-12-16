@@ -1,6 +1,6 @@
 # ファイル選択時の背景の不透明度(フォーク独自)
 
-2026-12-16 仕様・実装計画案。同日、レビューの指摘を反映。承認後に実装する。
+2026-12-16 作成。レビューの指摘を反映し、承認後に実装。
 
 ## 目的
 
@@ -56,7 +56,8 @@
 
 - 設定キーは `file_selection_opacity`。テーマの既定は `null`、指定時は整数の百分率(10、12、15、20、25)で
   保存する。色ではなく割合なので、色の設定(`"default"` か `"#rrggbb"`)とは形をそろえない。
-- 値は専用の型(例: `SelectionOpacity`。テーマの既定と5つの割合を持つ列挙型)で持ち、`Deserialize` で
+- 値は [`SelectionOpacity`](../../crates/app/src/settings/color_choice.rs) で持つ。
+  設定メニューと読み込みで選択肢の定義 `OPTIONS` を共有し、`Deserialize` で
   選択肢にない値(17、-5、`"15"`、1.5、`true` など)を `Err` にする。
   [settings/read.rs](../../crates/app/src/settings/read.rs) の `lenient` に加え、キー欠落、型違い、
   選択肢にない値はこの項目だけ既定に戻す。`lenient` は型として読めた値をそのまま通すため、
@@ -68,7 +69,7 @@
 - 色の計算本体は、グローバル状態を読まない純粋な関数にする(引数はパレット、アクセント色と
   その自動調整の強さ、明示値、フォーカスの有無)。theme.rs の既存テストと同じく、ほかのテストが
   同時にモードやアクセントを変えても結果が揺れないようにするため。
-- その入口として、theme.rs にファイル選択専用の色を返す関数(例: `file_selection(focused)`)を設ける。
+- その入口として、theme.rs にファイル選択専用の色を返す関数 `file_selection(focused)` を設ける。
   非フォーカス時は `list_selection(false)`、従来の自動調整は `list_selection(true)` と同じ値を返す。
   明示値と黒テーマの標準色の特例には `signal()` と指定のアルファ値を使う。
   共通の `a_signal_wash`、`signal_wash()`、`list_selection()` は変更しない。

@@ -26,7 +26,8 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::KeyStop as _;
 use crate::settings::{
-    Accent, DarkShade, Density, Material, Settings, SettingsStore, ThemeMode, Tint,
+    Accent, DarkShade, Density, Material, SelectionOpacity, Settings, SettingsStore, ThemeMode,
+    Tint,
 };
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
@@ -172,6 +173,53 @@ pub(super) fn accent(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElemen
         Some(t!("settings.accent_desc")),
         Some(accent_label(p.s.accent)),
         accent_body(p, cx),
+    )
+}
+
+pub(super) fn selection_label(value: SelectionOpacity) -> Cow<'static, str> {
+    if let Some(percent) = value.percent() {
+        return Cow::Owned(format!("{percent}%"));
+    }
+    let effective = theme::default_file_selection_percent().map_or_else(
+        || t!("settings.header_divider_auto"),
+        |percent| Cow::Owned(format!("{percent}%")),
+    );
+    Cow::Owned(format!(
+        "{} ({effective})",
+        t!("settings.header_color_default")
+    ))
+}
+
+/// Settings takes focus from the list, so show a focused selection on the list's surface.
+pub(super) fn file_selection_opacity(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    let sample = div()
+        .mt(theme::s_4())
+        .rounded(theme::r_8())
+        .bg(theme::surface())
+        .p(theme::s_4())
+        .child(
+            div()
+                .debug_selector(|| "file-selection-sample".to_owned())
+                .rounded(theme::r_row())
+                .bg(theme::file_selection(true))
+                .text_color(theme::text())
+                .text_size(theme::fs_14())
+                .px(theme::s_8())
+                .py(theme::s_2())
+                .truncate()
+                .child(t!("settings.hidden_color_sample_normal").into_owned()),
+        );
+    row(
+        Icon::ViewList,
+        t!("settings.file_selection_opacity").into_owned().into(),
+        Some(sample.into_any_element()),
+        choice(
+            "file-selection-opacity",
+            &SelectionOpacity::OPTIONS.map(|v| (v, selection_label(v))),
+            p.s.file_selection_opacity,
+            |s, v| s.file_selection_opacity = v,
+            p.ui,
+        ),
     )
 }
 

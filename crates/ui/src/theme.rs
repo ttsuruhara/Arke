@@ -12,7 +12,7 @@
 //! lightness is adjusted so it stays legible in both light and dark themes ([`accent_for`]).
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 use arke_core::filetype::FileKind;
 use gpui::{BoxShadow, FontWeight, Hsla, Pixels, Rgba, point, px};
@@ -688,6 +688,8 @@ pub(crate) struct Palette {
     a_wash: f32,
     a_wash_strong: f32,
     a_signal_wash: f32,
+    /// File selection with the built-in accent, in percent (fork).
+    file_selection_percent: u8,
     /// Ink over the paper for a filled control that can't be used ([`fill_disabled`]).
     a_fill_disabled: f32,
     /// OKLCH lightness and chroma for file type colors.
@@ -729,6 +731,7 @@ pub(crate) const LIGHT: Palette = Palette {
     a_wash: 0.045,
     a_wash_strong: 0.08,
     a_signal_wash: 0.12,
+    file_selection_percent: 12,
     a_fill_disabled: 0.12,
     kind_l: 0.60,
     kind_c: 0.15,
@@ -763,6 +766,7 @@ pub(crate) const DARK: Palette = Palette {
     a_wash_strong: 0.08,
     // The signal is bright, so its wash stays low (text on it stays above 9.5:1).
     a_signal_wash: 0.10,
+    file_selection_percent: 15,
     a_fill_disabled: 0.10,
     kind_l: 0.74,
     kind_c: 0.12,
@@ -1637,15 +1641,57 @@ pub fn selection() -> Rgba {
     )
 }
 
-/// Selected rows in the file list and keyboard-driven pickers: the accent wash while the list
-/// has keyboard focus (like Files and File Explorer), a neutral one once focus moves elsewhere,
-/// so the active pane stands out in split view.
+/// Selected rows in keyboard-driven pickers. File lists use [`file_selection`].
 pub fn list_selection(focused: bool) -> Rgba {
     if focused {
         signal_wash()
     } else {
         wash_strong()
     }
+}
+
+// File selection alone (fork: docs/fork/file-selection-opacity.md). Other pickers and
+// controls keep their original washes. Zero means to follow the theme.
+static FILE_SELECTION_OPACITY: AtomicU8 = AtomicU8::new(0);
+
+/// Sets the selected file background opacity (`None` follows the theme). Returns whether it changed.
+pub fn set_file_selection_opacity(percent: Option<u8>) -> bool {
+    let value = percent.unwrap_or_default();
+    let changed = FILE_SELECTION_OPACITY.swap(value, Ordering::Relaxed) != value;
+    if changed {
+        touch();
+    }
+    changed
+}
+
+/// The default shown in Settings, even when overridden. Custom accents use automatic contrast.
+pub fn default_file_selection_percent() -> Option<u8> {
+    accent(0).is_none().then(|| p().file_selection_percent)
+}
+
+/// Background of a selected file. Inactive panes keep the neutral selection.
+pub fn file_selection(focused: bool) -> Rgba {
+    let percent = FILE_SELECTION_OPACITY.load(Ordering::Relaxed);
+    let custom = accent(0).map(|_| signal_wash());
+    file_selection_color(p(), custom, (percent != 0).then_some(percent), focused)
+}
+
+fn file_selection_color(
+    palette: &Palette,
+    custom: Option<Rgba>,
+    percent: Option<u8>,
+    focused: bool,
+) -> Rgba {
+    if !focused {
+        return alpha(palette.ink, palette.a_wash_strong);
+    }
+    let wash = custom.unwrap_or_else(|| {
+        alpha(
+            palette.signal,
+            f32::from(palette.file_selection_percent) / 100.,
+        )
+    });
+    percent.map_or(wash, |v| alpha(wash, f32::from(v) / 100.))
 }
 
 /// Settings cards: on the paper, slightly lighter (like Windows 11 Settings cards). Border uses `line()`.
@@ -2638,6 +2684,49 @@ mod tests {
             Icon::Copy,
         ] {
             assert!(folder_glyph_color(other).is_none(), "{other:?}");
+        }
+    }
+
+    #[test]
+    fn file_selection_preserves_contrast_and_the_unfocused_wash() {
+        for (palette, default) in [(&LIGHT, 0.12), (&DARK, 0.15), (&GRAY, 0.15)] {
+            let automatic = file_selection_color(palette, None, None, true);
+            assert_eq!(automatic, alpha(palette.signal, default));
+            let neutral = alpha(palette.ink, palette.a_wash_strong);
+            for pct in [10, 12, 15, 20, 25] {
+                let chosen = Some(pct);
+                let wash = file_selection_color(palette, None, chosen, true);
+                assert_eq!(wash, alpha(palette.signal, f32::from(pct) / 100.));
+                assert_eq!(file_selection_color(palette, None, chosen, false), neutral);
+                let bg = mix(palette.surface, wash, wash.a);
+                assert!(contrast(palette.ink, bg) >= 6.5);
+                assert!(contrast(alpha(palette.ink, palette.a_muted), bg) >= 4.5);
+            }
+        }
+        let wash = file_selection_color(&DARK, None, None, true);
+        let bg = mix(DARK.surface, wash, wash.a);
+        assert_eq!(pack(bg), 0x003a_2b20);
+        assert!(contrast(DARK.ink, bg) >= 8.5);
+    }
+
+    #[test]
+    fn file_selection_only_adjusts_custom_accents_on_automatic() {
+        for palette in [&LIGHT, &DARK, &GRAY] {
+            let signal = accent_for(hex(0x0078d4), palette).0;
+            let strength = wash_strength(signal, palette);
+            let accent = Some(alpha(signal, strength));
+            assert_eq!(
+                file_selection_color(palette, accent, None, true),
+                alpha(signal, strength)
+            );
+            assert_eq!(
+                file_selection_color(palette, accent, Some(25), true),
+                alpha(signal, 0.25)
+            );
+            assert_eq!(
+                file_selection_color(palette, accent, Some(25), false),
+                alpha(palette.ink, palette.a_wash_strong)
+            );
         }
     }
 

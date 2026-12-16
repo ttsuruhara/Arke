@@ -318,7 +318,7 @@ impl Explorer {
             } else {
                 theme::clear()
             })
-            .when(is_selected, |d| d.bg(theme::list_selection(focused)))
+            .when(is_selected, |d| d.bg(theme::file_selection(focused)))
             .when(!is_selected, |d| d.hover(|s| s.bg(theme::wash())))
     }
 

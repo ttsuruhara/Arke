@@ -1,11 +1,44 @@
 //! Colors the user may pick in place of the theme's own (fork): the name color of hidden items
 //! (`docs/fork/hidden-file-color.md`) and the Details header and its column dividers
 //! (`docs/fork/details-column-appearance.md`), and the search boxes' fill and text
-//! (`docs/fork/search-box-color.md`).
+//! (`docs/fork/search-box-color.md`), plus file selection opacity.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::Accent;
+
+/// Only percentages offered by the dropdown can be saved. Unknown values fall back
+/// to the theme (JSON null) through the lenient settings reader.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Option<u8>")]
+pub(crate) struct SelectionOpacity(Option<u8>);
+
+impl SelectionOpacity {
+    pub(crate) const OPTIONS: [Self; 6] = [
+        Self(None),
+        Self(Some(10)),
+        Self(Some(12)),
+        Self(Some(15)),
+        Self(Some(20)),
+        Self(Some(25)),
+    ];
+
+    pub(crate) const fn percent(self) -> Option<u8> {
+        self.0
+    }
+}
+
+impl TryFrom<Option<u8>> for SelectionOpacity {
+    type Error = &'static str;
+
+    fn try_from(value: Option<u8>) -> Result<Self, Self::Error> {
+        let choice = Self(value);
+        Self::OPTIONS
+            .contains(&choice)
+            .then_some(choice)
+            .ok_or("unknown file selection opacity")
+    }
+}
 
 /// The theme's own color or a chosen one. Stored as a string: the theme's own as `"default"`
 /// (`"auto"` with `AUTO`, for a color the theme works out, such as the dividers'), a chosen one as
@@ -97,6 +130,34 @@ mod tests {
 
     fn read(json: &[u8]) -> Settings {
         parse_settings(json, Path::new("settings.json")).unwrap()
+    }
+
+    #[test]
+    fn file_selection_opacity_round_trips_only_the_offered_percentages() {
+        let key = "file_selection_opacity";
+        let old = read(b"{}");
+        assert_eq!(old.file_selection_opacity.percent(), None);
+        assert!(
+            serde_json::to_value(old)
+                .unwrap()
+                .get(key)
+                .unwrap()
+                .is_null()
+        );
+        for pct in [10, 12, 15, 20, 25] {
+            let s = read(format!(r#"{{"{key}":{pct}}}"#).as_bytes());
+            assert_eq!(s.file_selection_opacity.percent(), Some(pct));
+            assert_eq!(serde_json::to_value(&s).unwrap()[key], pct);
+            assert_eq!(
+                read(&serde_json::to_vec(&s).unwrap()).file_selection_opacity,
+                s.file_selection_opacity
+            );
+        }
+        for value in ["null", "17", "30", "-5", r#""15""#, "1.5", "true"] {
+            let s = read(format!(r#"{{"{key}":{value},"ui_scale":120}}"#).as_bytes());
+            assert_eq!(s.file_selection_opacity.percent(), None, "{value}");
+            assert_eq!(s.ui_scale, 120);
+        }
     }
 
     /// Settings without the key (new ones, or from before it) keep the theme's color, and save it

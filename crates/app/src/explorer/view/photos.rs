@@ -702,7 +702,7 @@ fn selection_layer(state: TileState, radius: Pixels, group: &SharedString) -> An
             theme::line_strong()
         };
         return ring(layer, color)
-            .bg(theme::list_selection(state.focused))
+            .bg(theme::file_selection(state.focused))
             .into_any_element();
     }
     if state.cursor && state.focused {

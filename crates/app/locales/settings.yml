@@ -169,6 +169,17 @@ settings.custom:
   ru: "Другой"
   fr: "Personnalisée"
   ko: "사용자 지정"
+settings.file_selection_opacity:
+  en: File selection background opacity
+  zh-TW: 選取檔案時的背景不透明度
+  zh-CN: 选中文件时的背景不透明度
+  de: Deckkraft der Dateiauswahl
+  es: Opacidad del fondo de los archivos seleccionados
+  pt-BR: Opacidade do fundo dos arquivos selecionados
+  ja: ファイル選択時の背景の不透明度
+  ru: Непрозрачность фона выделенных файлов
+  fr: Opacité du fond des fichiers sélectionnés
+  ko: 파일 선택 배경 불투명도
 settings.hidden_color:
   en: Hidden file text color
   zh-TW: 隱藏檔案的文字色彩

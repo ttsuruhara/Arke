@@ -173,6 +173,23 @@ fn the_reset_is_reached_by_keyboard_and_keeps_the_keyboard_on_the_row(cx: &mut T
     );
 }
 
+#[gpui::test]
+fn file_selection_opacity_has_a_sample_keyboard_choices_and_reset(cx: &mut TestAppContext) {
+    let (_ws, cx) = settings_with(cx, |_| {});
+    settings_category(cx, &t!("settings.appearance"));
+    let key = "file-selection-opacity";
+    assert!(cx.debug_bounds("file-selection-sample").is_some());
+    assert!(!marked(cx, key));
+    click_at(cx, key.to_owned());
+    cx.simulate_keystrokes("down down down enter");
+    cx.run_until_parked();
+    assert_eq!(settings(cx).file_selection_opacity.percent(), Some(15));
+    assert!(marked(cx, key));
+    screen::click(cx, &reset_name("settings.file_selection_opacity"));
+    assert!(!marked(cx, key));
+    assert_eq!(settings(cx).file_selection_opacity.percent(), None);
+}
+
 /// "Reset all" asks first; Cancel changes nothing. Reset puts every setting back, on every page,
 /// but not the favorites or the shortcuts; "Undo" brings the settings back and has the keyboard
 /// first.
@@ -184,6 +201,7 @@ fn reset_all_asks_keeps_the_users_lists_and_can_be_undone(cx: &mut TestAppContex
         s.show_hidden = true;
         s.sort_by = SortBy::Size;
         s.theme = ThemeMode::Dark;
+        s.file_selection_opacity = Some(25).try_into().unwrap();
         s.favorites = kept;
         s.shortcuts
             .insert("go_up".to_owned(), vec!["alt-u".to_owned()]);
@@ -192,7 +210,7 @@ fn reset_all_asks_keeps_the_users_lists_and_can_be_undone(cx: &mut TestAppContex
     assert_eq!(shown_page(cx), Some(t!("settings.title").into_owned()));
 
     click_at(cx, "settings-reset-all".to_owned());
-    let title = tn!("settings.reset_all_title", 3).into_owned();
+    let title = tn!("settings.reset_all_title", 4).into_owned();
     assert_eq!(asked(cx), Some(title.clone()));
     click_at(cx, "settings-reset-cancel".to_owned());
     assert_eq!(asked(cx), None);
@@ -204,6 +222,7 @@ fn reset_all_asks_keeps_the_users_lists_and_can_be_undone(cx: &mut TestAppContex
     assert_eq!(asked(cx), None);
     let s = settings(cx);
     let defaults = Settings::default();
+    assert_eq!(s.file_selection_opacity.percent(), None);
     assert_eq!(
         (s.show_hidden, s.sort_by, s.theme),
         (defaults.show_hidden, defaults.sort_by, defaults.theme),
@@ -219,6 +238,7 @@ fn reset_all_asks_keeps_the_users_lists_and_can_be_undone(cx: &mut TestAppContex
 
     press(cx, "enter");
     let s = settings(cx);
+    assert_eq!(s.file_selection_opacity.percent(), Some(25));
     assert_eq!(
         (s.show_hidden, s.sort_by, s.theme),
         (true, SortBy::Size, ThemeMode::Dark),
