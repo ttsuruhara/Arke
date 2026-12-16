@@ -436,7 +436,7 @@ impl Explorer {
                     .cursor_pointer()
                     // The folder shown on the right: neutral selection (focus is there).
                     .when(current, |d| d.bg(theme::selection()))
-                    .when(!current, |d| d.hover(|s| s.bg(theme::wash())))
+                    .when(!current, |d| d.hover(|s| s.bg(theme::file_hover())))
                     .text_color(if entry.is_hidden() {
                         theme::text_subtle()
                     } else {
@@ -536,7 +536,7 @@ impl Explorer {
                     .cursor_pointer()
                     // The drive shown on the right: neutral selection, like the folder rows.
                     .when(current, |d| d.bg(theme::selection()))
-                    .when(!current, |d| d.hover(|s| s.bg(theme::wash())))
+                    .when(!current, |d| d.hover(|s| s.bg(theme::file_hover())))
                     .text_color(theme::text())
                     .child(crate::assets::tinted(icon, theme::icon(), theme::text_muted()))
                     .child(div().flex_1().min_w_0().truncate().child(label))

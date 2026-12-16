@@ -709,7 +709,7 @@ fn selection_layer(state: TileState, radius: Pixels, group: &SharedString) -> An
         return ring(layer, theme::signal_line()).into_any_element();
     }
     layer
-        .group_hover(group.clone(), |s| s.bg(theme::wash()))
+        .group_hover(group.clone(), |s| s.bg(theme::file_hover()))
         .into_any_element()
 }
 

@@ -47,6 +47,7 @@ mod backup;
 mod color_pick;
 mod context_menu;
 mod exclude_box;
+mod file_hover;
 mod files;
 mod general;
 mod header_colors;

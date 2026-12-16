@@ -1,7 +1,8 @@
 //! Colors the user may pick in place of the theme's own (fork): the name color of hidden items
 //! (`docs/fork/hidden-file-color.md`) and the Details header and its column dividers
 //! (`docs/fork/details-column-appearance.md`), and the search boxes' fill and text
-//! (`docs/fork/search-box-color.md`), plus file selection opacity.
+//! (`docs/fork/search-box-color.md`), plus file selection opacity and the file list's hover
+//! (`docs/fork/file-hover-color.md`).
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -37,6 +38,100 @@ impl TryFrom<Option<u8>> for SelectionOpacity {
             .contains(&choice)
             .then_some(choice)
             .ok_or("unknown file selection opacity")
+    }
+}
+
+/// The file list's hover opacity: only the percentages offered by the dropdown can be saved.
+/// Unknown values fall back to the theme (JSON null) through the lenient settings reader.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Option<u8>")]
+pub(crate) struct HoverOpacity(Option<u8>);
+
+impl HoverOpacity {
+    pub(crate) const OPTIONS: [Self; 5] = [
+        Self(None),
+        Self(Some(6)),
+        Self(Some(8)),
+        Self(Some(10)),
+        Self(Some(12)),
+    ];
+
+    pub(crate) const fn percent(self) -> Option<u8> {
+        self.0
+    }
+}
+
+impl TryFrom<Option<u8>> for HoverOpacity {
+    type Error = &'static str;
+
+    fn try_from(value: Option<u8>) -> Result<Self, Self::Error> {
+        let choice = Self(value);
+        Self::OPTIONS
+            .contains(&choice)
+            .then_some(choice)
+            .ok_or("unknown file hover opacity")
+    }
+}
+
+/// The file list's hover color: the theme's (`"default"`), the accent (`"accent"`) or a chosen
+/// one (`"#rrggbb"`, the same in every theme). Any other text falls back to the theme's; another
+/// type does too, through the lenient settings reader.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum HoverColor {
+    #[default]
+    Default,
+    Accent,
+    /// 0xRRGGBB
+    Color(u32),
+}
+
+impl HoverColor {
+    /// The chosen color, `None` for the theme's or the accent.
+    pub(crate) const fn color(self) -> Option<u32> {
+        match self {
+            Self::Color(color) => Some(color & 0x00ff_ffff),
+            Self::Default | Self::Accent => None,
+        }
+    }
+
+    /// How the theme draws it.
+    pub(crate) const fn tint(self) -> crate::theme::HoverTint {
+        match self {
+            Self::Default => crate::theme::HoverTint::Theme,
+            Self::Accent => crate::theme::HoverTint::Accent,
+            Self::Color(color) => crate::theme::HoverTint::Color(color & 0x00ff_ffff),
+        }
+    }
+}
+
+impl From<String> for HoverColor {
+    fn from(text: String) -> Self {
+        if text.trim().eq_ignore_ascii_case("accent") {
+            return Self::Accent;
+        }
+        Accent::parse_hex(&text).map_or(Self::Default, Self::Color)
+    }
+}
+
+impl From<HoverColor> for String {
+    fn from(color: HoverColor) -> Self {
+        match color {
+            HoverColor::Default => "default".into(),
+            HoverColor::Accent => "accent".into(),
+            HoverColor::Color(color) => Accent::hex(color).to_ascii_lowercase(),
+        }
+    }
+}
+
+impl Serialize for HoverColor {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&String::from(*self))
+    }
+}
+
+impl<'de> Deserialize<'de> for HoverColor {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer).map(Self::from)
     }
 }
 
@@ -125,7 +220,7 @@ impl Default for OnByDefault {
 mod tests {
     use std::path::Path;
 
-    use super::{DividerColor, HeaderColor, HiddenColor, OnByDefault, SearchBoxColor};
+    use super::{DividerColor, HeaderColor, HiddenColor, HoverColor, OnByDefault, SearchBoxColor};
     use crate::settings::{Settings, parse_settings};
 
     fn read(json: &[u8]) -> Settings {
@@ -157,6 +252,60 @@ mod tests {
             let s = read(format!(r#"{{"{key}":{value},"ui_scale":120}}"#).as_bytes());
             assert_eq!(s.file_selection_opacity.percent(), None, "{value}");
             assert_eq!(s.ui_scale, 120);
+        }
+    }
+
+    #[test]
+    fn file_hover_opacity_round_trips_only_the_offered_percentages() {
+        let key = "file_hover_opacity";
+        let old = read(b"{}");
+        assert_eq!(old.file_hover_opacity.percent(), None);
+        assert!(
+            serde_json::to_value(old)
+                .unwrap()
+                .get(key)
+                .unwrap()
+                .is_null()
+        );
+        for pct in [6, 8, 10, 12] {
+            let s = read(format!(r#"{{"{key}":{pct}}}"#).as_bytes());
+            assert_eq!(s.file_hover_opacity.percent(), Some(pct));
+            assert_eq!(serde_json::to_value(&s).unwrap()[key], pct);
+            assert_eq!(
+                read(&serde_json::to_vec(&s).unwrap()).file_hover_opacity,
+                s.file_hover_opacity
+            );
+        }
+        for value in ["null", "3", "15", "-5", r#""8""#, "8.5", "true"] {
+            let s = read(format!(r#"{{"{key}":{value},"ui_scale":120}}"#).as_bytes());
+            assert_eq!(s.file_hover_opacity.percent(), None, "{value}");
+            assert_eq!(s.ui_scale, 120);
+        }
+    }
+
+    #[test]
+    fn file_hover_color_reads_default_accent_and_colors() {
+        let key = "file_hover_color";
+        let old = read(b"{}");
+        assert_eq!(old.file_hover_color, HoverColor::Default);
+        assert_eq!(serde_json::to_value(&old).unwrap()[key], "default");
+        for (value, color, saved) in [
+            (r#""default""#, HoverColor::Default, "default"),
+            (r#""accent""#, HoverColor::Accent, "accent"),
+            (r##""#FFCC66""##, HoverColor::Color(0x00ff_cc66), "#ffcc66"),
+        ] {
+            let s = read(format!(r#"{{"{key}":{value}}}"#).as_bytes());
+            assert_eq!(s.file_hover_color, color, "{value}");
+            assert_eq!(serde_json::to_value(&s).unwrap()[key], saved);
+            assert_eq!(
+                read(&serde_json::to_vec(&s).unwrap()).file_hover_color,
+                color
+            );
+        }
+        for value in [r#""invalid""#, r##""#12GG""##, "123", "null", "true"] {
+            let s = read(format!(r#"{{"{key}":{value},"ui_scale":120}}"#).as_bytes());
+            assert_eq!(s.file_hover_color, HoverColor::Default, "{value}");
+            assert_eq!(s.ui_scale, 120, "{value}");
         }
     }
 

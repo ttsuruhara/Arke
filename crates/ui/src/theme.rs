@@ -1694,6 +1694,150 @@ fn file_selection_color(
     percent.map_or(wash, |v| alpha(wash, f32::from(v) / 100.))
 }
 
+// File list hover alone (fork: docs/fork/file-hover-color.md). Menus, buttons and other
+// controls keep `wash()`.
+
+/// The color a hovered file is washed with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HoverTint {
+    /// The theme's ink, as `wash()`.
+    #[default]
+    Theme,
+    /// The accent as the theme draws it (`signal()`), following the accent and Windows' color.
+    Accent,
+    /// A chosen color (0xRRGGBB), the same in every theme.
+    Color(u32),
+}
+
+/// How hovered files are washed, as the settings say.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FileHover {
+    /// The color laid over the row.
+    pub tint: HoverTint,
+    /// Opacity in percent; `None` follows the theme (see [`default_file_hover_alpha`]).
+    pub percent: Option<u8>,
+}
+
+/// The hover's color: `NO_ACCENT` for the theme's, [`HOVER_ACCENT`] for the accent, else RGB.
+static FILE_HOVER_TINT: AtomicU32 = AtomicU32::new(NO_ACCENT);
+/// The hover's opacity in percent; zero follows the theme.
+static FILE_HOVER_PERCENT: AtomicU8 = AtomicU8::new(0);
+const HOVER_ACCENT: u32 = 0x0100_0000;
+/// The opacity a chosen color (a swatch or a custom one) is washed with when the theme decides:
+/// the theme's own 4.5–5% leaves most swatches too faint to see.
+const CHOSEN_HOVER_ALPHA: f32 = 0.08;
+
+/// Sets how hovered files are washed. Returns whether it changed; windows must repaint if so.
+pub fn set_file_hover(look: FileHover) -> bool {
+    let tint = match look.tint {
+        HoverTint::Theme => NO_ACCENT,
+        HoverTint::Accent => HOVER_ACCENT,
+        HoverTint::Color(rgb) => rgb & 0x00ff_ffff,
+    };
+    let percent = look.percent.unwrap_or_default();
+    let mut changed = FILE_HOVER_TINT.swap(tint, Ordering::Relaxed) != tint;
+    changed |= FILE_HOVER_PERCENT.swap(percent, Ordering::Relaxed) != percent;
+    if changed {
+        touch();
+    }
+    changed
+}
+
+fn file_hover_tint() -> HoverTint {
+    match FILE_HOVER_TINT.load(Ordering::Relaxed) {
+        NO_ACCENT => HoverTint::Theme,
+        HOVER_ACCENT => HoverTint::Accent,
+        rgb => HoverTint::Color(rgb),
+    }
+}
+
+/// The opacity "the theme's default" stands for with `tint` in the current theme, for Settings.
+pub fn default_file_hover_alpha(tint: HoverTint) -> f32 {
+    file_hover_alpha(p(), tint, None)
+}
+
+fn file_hover_alpha(palette: &Palette, tint: HoverTint, percent: Option<u8>) -> f32 {
+    percent.map_or(
+        match tint {
+            HoverTint::Theme | HoverTint::Accent => palette.a_wash,
+            HoverTint::Color(_) => CHOSEN_HOVER_ALPHA,
+        },
+        |v| f32::from(v) / 100.,
+    )
+}
+
+/// Background of a hovered file or folder in the file lists (not of a selected one, which keeps
+/// its selection).
+pub fn file_hover() -> Rgba {
+    let percent = FILE_HOVER_PERCENT.load(Ordering::Relaxed);
+    file_hover_color(
+        p(),
+        signal(),
+        file_hover_tint(),
+        (percent != 0).then_some(percent),
+    )
+}
+
+fn file_hover_color(palette: &Palette, signal: Rgba, tint: HoverTint, percent: Option<u8>) -> Rgba {
+    let color = match tint {
+        HoverTint::Theme => palette.ink,
+        HoverTint::Accent => signal,
+        HoverTint::Color(rgb) => hex(rgb),
+    };
+    alpha(color, file_hover_alpha(palette, tint, percent))
+}
+
+/// Least OKLab distance between two washes over the list for them to tell apart (about the
+/// smallest difference one notices). A guide for the settings' warnings only.
+pub const HOVER_DISTANCE: f32 = 0.02;
+
+/// Whether the hover shows on the list (opaque, without background image or material).
+pub fn file_hover_visible() -> bool {
+    washes_apart(list_ground(), file_hover(), clear())
+}
+
+/// Whether the hover can be told from a focused selection on the list.
+pub fn file_hover_apart_from_selection() -> bool {
+    washes_apart(list_ground(), file_hover(), file_selection(true))
+}
+
+/// The file list made opaque, as the hover and selection are judged on.
+fn list_ground() -> Rgba {
+    Rgba { a: 1., ..surface() }
+}
+
+/// Whether `a` and `b`, each laid over the opaque `ground`, are [`HOVER_DISTANCE`] apart.
+fn washes_apart(ground: Rgba, a: Rgba, b: Rgba) -> bool {
+    let over = |wash: Rgba| mix(ground, Rgba { a: 1., ..wash }, wash.a);
+    oklab_distance(over(a), over(b)) >= HOVER_DISTANCE
+}
+
+/// Euclidean distance between two opaque sRGB colors in OKLab.
+fn oklab_distance(a: Rgba, b: Rgba) -> f32 {
+    let (a, b) = (oklab(a), oklab(b));
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
+/// sRGB to OKLab (Björn Ottosson's matrices).
+fn oklab(c: Rgba) -> [f32; 3] {
+    let lin = |v: f32| {
+        if v <= 0.040_45 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let (r, g, b) = (lin(c.r), lin(c.g), lin(c.b));
+    let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+    [
+        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
+    ]
+}
+
 /// Settings cards: on the paper, slightly lighter (like Windows 11 Settings cards). Border uses `line()`.
 /// The page a text, Markdown or document preview sits on in the preview pane: a card with a hairline
 /// edge, so it reads as a sheet rather than a hole in the pane.
@@ -2409,20 +2553,7 @@ fn in_gamut(l: f32, c: f32, h: f32) -> Rgba {
 
 /// sRGB to OKLCH (lightness, chroma, hue in degrees).
 fn to_oklch(color: Rgba) -> (f32, f32, f32) {
-    let lin = |v: f32| {
-        if v <= 0.040_45 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    let (r, g, b) = (lin(color.r), lin(color.g), lin(color.b));
-    let l_ = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
-    let m_ = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
-    let s_ = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
-    let l = 0.210_454_26 * l_ + 0.793_617_8 * m_ - 0.004_072_047 * s_;
-    let a = 1.977_998_5 * l_ - 2.428_592_2 * m_ + 0.450_593_7 * s_;
-    let b = 0.025_904_037 * l_ + 0.782_771_77 * m_ - 0.808_675_77 * s_;
+    let [l, a, b] = oklab(color);
     (l, a.hypot(b), b.atan2(a).to_degrees().rem_euclid(360.))
 }
 
@@ -2728,6 +2859,81 @@ mod tests {
                 alpha(palette.ink, palette.a_wash_strong)
             );
         }
+    }
+
+    /// The file list's hover (fork: docs/fork/file-hover-color.md): the theme's default is
+    /// `wash()`, chosen colors default to 8%, and every choice keeps the text readable.
+    #[test]
+    fn file_hover_defaults_to_the_wash_and_keeps_text_readable() {
+        for palette in [&LIGHT, &DARK, &GRAY] {
+            let theme = file_hover_color(palette, palette.signal, HoverTint::Theme, None);
+            assert_eq!(theme, alpha(palette.ink, palette.a_wash));
+            assert_eq!(
+                file_hover_color(palette, palette.signal, HoverTint::Accent, None),
+                alpha(palette.signal, palette.a_wash)
+            );
+            assert_eq!(
+                file_hover_color(palette, palette.signal, HoverTint::Color(0x0078d4), None),
+                alpha(hex(0x0078d4), 0.08)
+            );
+            for pct in [6, 8, 10, 12] {
+                let a = f32::from(pct) / 100.;
+                for (tint, color) in [
+                    (HoverTint::Theme, palette.ink),
+                    (HoverTint::Accent, palette.signal),
+                    (HoverTint::Color(0xffffff), hex(0xffffff)),
+                    (HoverTint::Color(0x000000), hex(0x000000)),
+                ] {
+                    let wash = file_hover_color(palette, palette.signal, tint, Some(pct));
+                    assert_eq!(wash, alpha(color, a));
+                    let bg = mix(palette.surface, wash, wash.a);
+                    assert!(contrast(palette.ink, bg) >= 7.0, "{tint:?} {pct}");
+                    assert!(
+                        contrast(alpha(palette.ink, palette.a_muted), bg) >= 5.4,
+                        "{tint:?} {pct}: {:.2}",
+                        contrast(alpha(palette.ink, palette.a_muted), bg)
+                    );
+                }
+            }
+        }
+    }
+
+    /// The settings' warnings: a hover too close to the list or to the focused selection.
+    #[test]
+    fn file_hover_warnings_follow_the_examples_in_the_spec() {
+        let ground = |p: &Palette| Rgba { a: 1., ..p.surface };
+        let hover = |p: &Palette, tint, pct| file_hover_color(p, p.signal, tint, pct);
+        let shows = |p: &Palette, tint, pct| washes_apart(ground(p), hover(p, tint, pct), clear());
+        let apart = |p: &Palette, tint, pct| {
+            let selection = file_selection_color(p, None, None, true);
+            washes_apart(ground(p), hover(p, tint, pct), selection)
+        };
+        // The theme's own color: no warning, but for 8% on the light theme.
+        for p in [&LIGHT, &DARK, &GRAY] {
+            for pct in [None, Some(6), Some(8), Some(10), Some(12)] {
+                assert!(shows(p, HoverTint::Theme, pct), "{pct:?}");
+                let light_8 = std::ptr::eq(p, &LIGHT) && pct == Some(8);
+                assert_eq!(apart(p, HoverTint::Theme, pct), !light_8, "{pct:?}");
+            }
+        }
+        // The built-in accent at 12% is the selection's color, or near it.
+        for p in [&LIGHT, &DARK, &GRAY] {
+            assert!(!apart(p, HoverTint::Accent, Some(12)));
+        }
+        assert!(!apart(&LIGHT, HoverTint::Accent, Some(10)));
+        assert!(apart(&DARK, HoverTint::Accent, Some(10)));
+        // Red near the light theme's orange selection.
+        assert!(!apart(&LIGHT, HoverTint::Color(0xd13438), Some(10)));
+        // Some swatches too faint at 6% on dark gray, none at the chosen colors' 8%.
+        assert!(!shows(&GRAY, HoverTint::Color(0x5b5fc7), Some(6)));
+        for &(_, color) in &ACCENT_PRESETS {
+            for p in [&LIGHT, &DARK, &GRAY] {
+                assert!(shows(p, HoverTint::Color(color), None), "{color:06x}");
+            }
+        }
+        // White on the light list and black on the black one don't show.
+        assert!(!shows(&LIGHT, HoverTint::Color(0xffffff), Some(12)));
+        assert!(!shows(&DARK, HoverTint::Color(0x000000), Some(12)));
     }
 
     /// Every text role meets its contrast target in both themes on both backgrounds.

@@ -1,6 +1,7 @@
 //! Settings › Appearance: a color that may be the theme's own or one the user picks (fork): the
-//! name color of hidden items, the Details header's colors and the search boxes' colors. "Default"
-//! and the accent's preset colors as one radio group, then "Custom", which opens a hue strip and a
+//! name color of hidden items, the Details header's colors, the search boxes' colors and the file
+//! list's hover. "Default" (and, for the hover, the accent) and the accent's preset colors as one
+//! radio group, then "Custom", which opens a hue strip and a
 //! `#RRGGBB` code of its own. Each color has its own code box and keeps what is typed in it apart
 //! from the others.
 
@@ -16,7 +17,7 @@ use super::tiles::{pick, radio_group, swatch, swatch_ring, swatch_size};
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
 use crate::keynav::KeyStop as _;
-use crate::settings::{Accent, ColorChoice, Settings, SettingsStore};
+use crate::settings::{Accent, ColorChoice, HoverColor, Settings, SettingsStore};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
@@ -39,16 +40,19 @@ pub(crate) enum Pick {
     SearchBackground,
     /// The search boxes' text.
     SearchText,
+    /// The file list's hover (`docs/fork/file-hover-color.md`), which may also be the accent.
+    Hover,
 }
 
 impl Pick {
-    pub(super) const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 7] = [
         Self::Hidden,
         Self::HeaderBackground,
         Self::HeaderText,
         Self::Divider,
         Self::SearchBackground,
         Self::SearchText,
+        Self::Hover,
     ];
 
     /// Its place in [`Self::ALL`], which is that of its code box and radio group.
@@ -65,6 +69,7 @@ impl Pick {
             Self::Divider => "header-divider",
             Self::SearchBackground => "search-background",
             Self::SearchText => "search-text",
+            Self::Hover => "file-hover-color",
         }
     }
 
@@ -77,6 +82,7 @@ impl Pick {
             Self::Divider => "header-divider-custom",
             Self::SearchBackground => "search-background-custom",
             Self::SearchText => "search-text-custom",
+            Self::Hover => "file-hover-color-custom",
         }
     }
 
@@ -88,6 +94,7 @@ impl Pick {
             Self::Divider => "header-divider-hue",
             Self::SearchBackground => "search-background-hue",
             Self::SearchText => "search-text-hue",
+            Self::Hover => "file-hover-color-hue",
         }
     }
 
@@ -99,6 +106,7 @@ impl Pick {
             Self::Divider => "header-divider-swatches",
             Self::SearchBackground => "search-background-swatches",
             Self::SearchText => "search-text-swatches",
+            Self::Hover => "file-hover-color-swatches",
         }
     }
 
@@ -110,6 +118,7 @@ impl Pick {
             Self::Divider => "header-divider-invalid",
             Self::SearchBackground => "search-background-invalid",
             Self::SearchText => "search-text-invalid",
+            Self::Hover => "file-hover-color-invalid",
         }
     }
 
@@ -122,6 +131,7 @@ impl Pick {
             Self::Divider => t!("settings.header_divider_color"),
             Self::SearchBackground => t!("settings.search_background"),
             Self::SearchText => t!("settings.search_text"),
+            Self::Hover => t!("settings.file_hover_color"),
         }
     }
 
@@ -132,7 +142,8 @@ impl Pick {
             Self::HeaderBackground
             | Self::HeaderText
             | Self::SearchBackground
-            | Self::SearchText => {
+            | Self::SearchText
+            | Self::Hover => {
                 t!("settings.header_color_default")
             }
             Self::Divider => t!("settings.header_divider_auto"),
@@ -151,7 +162,7 @@ impl Pick {
             Self::HeaderText => ink(theme::text_muted().a),
             Self::Divider => ink(theme::line_strong().a),
             Self::SearchBackground => ink(theme::wash().a),
-            Self::SearchText => ink(theme::text().a),
+            Self::SearchText | Self::Hover => ink(theme::text().a),
         }
     }
 
@@ -164,7 +175,13 @@ impl Pick {
             Self::Divider => s.detail_column_divider_color.color(),
             Self::SearchBackground => s.search_box_background.color(),
             Self::SearchText => s.search_box_foreground.color(),
+            Self::Hover => s.file_hover_color.color(),
         }
+    }
+
+    /// The accent is chosen in `s` (only the hover offers it).
+    pub(super) fn accent_chosen(self, s: &Settings) -> bool {
+        matches!(self, Self::Hover) && s.file_hover_color == HoverColor::Accent
     }
 
     fn put(self, s: &mut Settings, color: Option<u32>) {
@@ -175,6 +192,9 @@ impl Pick {
             Self::Divider => s.detail_column_divider_color = ColorChoice::of(color),
             Self::SearchBackground => s.search_box_background = ColorChoice::of(color),
             Self::SearchText => s.search_box_foreground = ColorChoice::of(color),
+            Self::Hover => {
+                s.file_hover_color = color.map_or(HoverColor::Default, HoverColor::Color);
+            }
         }
     }
 }
@@ -199,6 +219,15 @@ pub(super) fn label(pick: Pick, color: Option<u32>) -> String {
     }
 }
 
+/// The choice in `s` in words: [`label`], or the accent's name when it is chosen.
+pub(super) fn chosen_label(pick: Pick, s: &Settings) -> String {
+    if pick.accent_chosen(s) {
+        t!("settings.accent").into_owned()
+    } else {
+        label(pick, pick.get(s))
+    }
+}
+
 /// What the code box shows for `color`: empty for the theme's own.
 fn code(color: Option<u32>) -> String {
     color.map_or_default(Accent::hex)
@@ -208,6 +237,7 @@ fn code(color: Option<u32>) -> String {
 pub(super) fn picker(pick: Pick, p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     let (page, window) = (p.panel, p.window);
     let current = pick.get(p.s);
+    let accent = pick.accent_chosen(p.s);
     let open = page.expanded.contains(pick.custom_id());
     let code_box = &page.codes[pick.ix()];
     div()
@@ -220,7 +250,13 @@ pub(super) fn picker(pick: Pick, p: &Page<'_>, cx: &mut Context<SettingsPanel>) 
                 .flex_wrap()
                 .items_center()
                 .gap(theme::s_8())
-                .child(swatches(pick, current, &page.radios[2 + pick.ix()], window))
+                .child(swatches(
+                    pick,
+                    current,
+                    accent,
+                    &page.radios[2 + pick.ix()],
+                    window,
+                ))
                 .child(custom_swatch(pick, open, custom(current), cx)),
         )
         .when(open, |d| {
@@ -235,23 +271,40 @@ pub(super) fn picker(pick: Pick, p: &Page<'_>, cx: &mut Context<SettingsPanel>) 
         .into_any_element()
 }
 
-/// The theme's own color and each preset, as one radio group.
+/// One swatch: the theme's own color, the accent (the hover's only) or a preset.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tile {
+    Theme,
+    Accent,
+    Preset(u32),
+}
+
+/// The theme's own color, the accent where offered, and each preset, as one radio group.
+/// `accent`: the accent is the chosen one.
 fn swatches(
     which: Pick,
     current: Option<u32>,
+    accent: bool,
     focus: &gpui::FocusHandle,
     window: &Window,
 ) -> AnyElement {
     let held = held(focus, window);
-    let mut options: Vec<(String, Option<u32>, gpui::Background)> = vec![(
+    let mut options: Vec<(String, Tile, gpui::Background)> = vec![(
         which.default_name().into_owned(),
-        None,
+        Tile::Theme,
         which.default_fill().into(),
     )];
+    if matches!(which, Pick::Hover) {
+        options.push((
+            t!("settings.accent").into_owned(),
+            Tile::Accent,
+            theme::signal().into(),
+        ));
+    }
     options.extend(theme::ACCENT_PRESETS.iter().map(|&(name, color)| {
         (
             accent_name(name).into_owned(),
-            Some(color),
+            Tile::Preset(color),
             theme::hidden_text_preview(color).into(),
         )
     }));
@@ -260,12 +313,24 @@ fn swatches(
     let tiles = options
         .into_iter()
         .enumerate()
-        .map(|(ix, (name, color, fill))| {
-            let selected = current == color;
+        .map(|(ix, (name, tile, fill))| {
+            let selected = match tile {
+                Tile::Theme => current.is_none() && !accent,
+                Tile::Accent => accent,
+                Tile::Preset(color) => current == Some(color),
+            };
             if selected {
                 at = Some(ix);
             }
-            let picked = pick(move |s| which.put(s, color), held, selected);
+            let picked = pick(
+                move |s| match tile {
+                    Tile::Theme => which.put(s, None),
+                    Tile::Accent => s.file_hover_color = HoverColor::Accent,
+                    Tile::Preset(color) => which.put(s, Some(color)),
+                },
+                held,
+                selected,
+            );
             picks.push(Rc::clone(&picked.0));
             swatch((which.id(), ix), name, selected, fill, &picked)
         })

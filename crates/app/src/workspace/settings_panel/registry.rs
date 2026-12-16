@@ -14,9 +14,9 @@ use rust_i18n::t;
 
 use super::rows::{group_with, needs};
 use super::{
-    Page, SettingsPanel, about, appearance, arrangement, color_pick, context_menu, files, general,
-    header_colors, hidden_color, reset, search, search_color, search_page, shortcuts, sorting,
-    startup, tabs_sidebar,
+    Page, SettingsPanel, about, appearance, arrangement, color_pick, context_menu, file_hover,
+    files, general, header_colors, hidden_color, reset, search, search_color, search_page,
+    shortcuts, sorting, startup, tabs_sidebar,
 };
 use crate::assets::Icon;
 use crate::settings::Settings;
@@ -590,9 +590,41 @@ pub(super) static ROWS: &[Row] = &[
     .holds(plain!(file_selection_opacity, |s| {
         appearance::selection_label(s.file_selection_opacity)
     })),
-    // Fork: the name color of hidden items.
+    // Fork: the file list's hover, its opacity and its color (`docs/fork/file-hover-color.md`).
+    // The title row holds nothing; each of its lines is reset on its own.
     Row::new(
         (P::Appearance, G::Colors, 32),
+        "file-hover",
+        "settings.file_hover",
+        file_hover::file_hover,
+    )
+    .words(&["hover", "highlight", "mouse", "pointer"]),
+    Row::new(
+        (P::Appearance, G::Colors, 33),
+        "file-hover-opacity",
+        "settings.file_hover_opacity",
+        file_hover::file_hover_opacity,
+    )
+    .sub()
+    .words(&["hover", "opacity", "strength"])
+    .holds(plain!(file_hover_opacity, |s| file_hover::opacity_label(
+        s.file_hover_opacity,
+        s.file_hover_color
+    ))),
+    Row::new(
+        (P::Appearance, G::Colors, 34),
+        "file-hover-color",
+        "settings.file_hover_color",
+        file_hover::file_hover_color,
+    )
+    .sub()
+    .words(&["hover", "color", "colour", "custom"])
+    .holds(plain!(file_hover_color, |s| Cow::Owned(
+        color_pick::chosen_label(color_pick::Pick::Hover, s)
+    ))),
+    // Fork: the name color of hidden items.
+    Row::new(
+        (P::Appearance, G::Colors, 35),
         "hidden-color",
         "settings.hidden_color",
         hidden_color::hidden_color,
@@ -604,7 +636,7 @@ pub(super) static ROWS: &[Row] = &[
     // Fork: the Details header's colors and its column dividers, under the hidden items' color.
     // The title row holds nothing; each of its lines is reset on its own.
     Row::new(
-        (P::Appearance, G::Colors, 33),
+        (P::Appearance, G::Colors, 36),
         "header-colors",
         "settings.header_colors",
         header_colors::header_colors,
@@ -613,7 +645,7 @@ pub(super) static ROWS: &[Row] = &[
         "column", "header", "details", "color", "colour", "divider", "line",
     ]),
     Row::new(
-        (P::Appearance, G::Colors, 34),
+        (P::Appearance, G::Colors, 37),
         "header-background",
         "settings.header_background",
         header_colors::header_background,
@@ -627,7 +659,7 @@ pub(super) static ROWS: &[Row] = &[
         )
     ))),
     Row::new(
-        (P::Appearance, G::Colors, 35),
+        (P::Appearance, G::Colors, 38),
         "header-text",
         "settings.header_text",
         header_colors::header_text,
@@ -641,7 +673,7 @@ pub(super) static ROWS: &[Row] = &[
         )
     ))),
     Row::new(
-        (P::Appearance, G::Colors, 36),
+        (P::Appearance, G::Colors, 39),
         "header-dividers",
         "settings.header_dividers",
         header_colors::header_dividers,
@@ -652,7 +684,7 @@ pub(super) static ROWS: &[Row] = &[
         s.detail_column_dividers.0
     ))),
     Row::new(
-        (P::Appearance, G::Colors, 37),
+        (P::Appearance, G::Colors, 40),
         "header-divider-color",
         "settings.header_divider_color",
         header_colors::header_divider_color,
@@ -667,14 +699,14 @@ pub(super) static ROWS: &[Row] = &[
     ))),
     // Fork: the search boxes' colors, under the header's, laid out as they are.
     Row::new(
-        (P::Appearance, G::Colors, 38),
+        (P::Appearance, G::Colors, 41),
         "search-colors",
         "settings.search_colors",
         search_color::search_colors,
     )
     .words(&["search", "box", "field", "color", "colour"]),
     Row::new(
-        (P::Appearance, G::Colors, 39),
+        (P::Appearance, G::Colors, 42),
         "search-background",
         "settings.search_background",
         search_color::search_background,
@@ -688,7 +720,7 @@ pub(super) static ROWS: &[Row] = &[
         )
     ))),
     Row::new(
-        (P::Appearance, G::Colors, 40),
+        (P::Appearance, G::Colors, 43),
         "search-text",
         "settings.search_text",
         search_color::search_text,
@@ -704,7 +736,7 @@ pub(super) static ROWS: &[Row] = &[
     // The window background: the material (Windows 11), and the tint as its line, or the card's
     // own row where there is no material.
     Row::new(
-        (P::Appearance, G::Colors, 41),
+        (P::Appearance, G::Colors, 44),
         "material",
         "settings.material",
         appearance::material,

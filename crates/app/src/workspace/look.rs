@@ -35,6 +35,11 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     theme::set_sidebar_collapsed(look.sidebar_collapsed);
     theme::set_accent(accent);
     theme::set_file_selection_opacity(look.file_selection_opacity.percent());
+    // The file list's hover (fork).
+    theme::set_file_hover(theme::FileHover {
+        tint: look.file_hover_color.tint(),
+        percent: look.file_hover_opacity.percent(),
+    });
     // Hidden items' names: the same color in every theme (fork).
     theme::set_hidden_text(look.hidden_file_color.color());
     // The Details header and its column dividers, the same in every theme too (fork).

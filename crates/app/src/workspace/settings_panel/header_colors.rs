@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use gpui::{AnyElement, Context, div, prelude::*, px, svg};
 use rust_i18n::t;
 
-use super::color_pick::{Pick, label, picker};
+use super::color_pick::{Pick, chosen_label, picker};
 use super::hidden_color::warning;
 use super::rows::{needs, row_over, sub_row, switch};
 use super::{Page, SettingsPanel};
@@ -77,7 +77,7 @@ pub(super) fn sub_row_over(
     let chosen = div()
         .text_size(theme::fs_12())
         .text_color(theme::text_muted())
-        .child(label(pick, pick.get(p.s)))
+        .child(chosen_label(pick, p.s))
         .into_any_element();
     div()
         .flex()

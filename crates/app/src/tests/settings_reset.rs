@@ -190,6 +190,38 @@ fn file_selection_opacity_has_a_sample_keyboard_choices_and_reset(cx: &mut TestA
     assert_eq!(settings(cx).file_selection_opacity.percent(), None);
 }
 
+/// Fork (`docs/fork/file-hover-color.md`): the file list's hover has a sample, its opacity is
+/// picked from the keyboard and reset on its own, and so is its color, which the title row keeps.
+#[gpui::test]
+fn file_hover_has_a_sample_keyboard_choices_and_resets(cx: &mut TestAppContext) {
+    use crate::settings::HoverColor;
+    let (_ws, cx) = settings_with(cx, |s| s.file_hover_color = HoverColor::Accent);
+    settings_category(cx, &t!("settings.appearance"));
+    assert!(cx.debug_bounds("file-hover-sample").is_some());
+    assert!(cx.debug_bounds("file-hover-sample-rest").is_some());
+    assert!(cx.debug_bounds("file-hover-sample-selected").is_some());
+    let key = "file-hover-opacity";
+    assert!(!marked(cx, key));
+    click_at(cx, key.to_owned());
+    cx.simulate_keystrokes("down down down enter");
+    cx.run_until_parked();
+    assert_eq!(settings(cx).file_hover_opacity.percent(), Some(10));
+    assert!(marked(cx, key));
+    screen::click(cx, &reset_name("settings.file_hover_opacity"));
+    assert!(!marked(cx, key));
+    assert_eq!(settings(cx).file_hover_opacity.percent(), None);
+    assert_eq!(
+        settings(cx).file_hover_color,
+        HoverColor::Accent,
+        "the opacity's reset leaves the color"
+    );
+
+    assert!(marked(cx, "file-hover-color"));
+    screen::click(cx, &reset_name("settings.file_hover_color"));
+    assert!(!marked(cx, "file-hover-color"));
+    assert_eq!(settings(cx).file_hover_color, HoverColor::Default);
+}
+
 /// "Reset all" asks first; Cancel changes nothing. Reset puts every setting back, on every page,
 /// but not the favorites or the shortcuts; "Undo" brings the settings back and has the keyboard
 /// first.

@@ -89,13 +89,14 @@ fn hidden_color_code_applies_whole_codes(cx: &mut TestAppContext) {
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
     settings_category(cx, &t!("settings.appearance"));
-    // The default: the code is under "Custom" (the second, after the accent's), closed.
+    // The default: the code is under "Custom" (the third, after the accent's and the file hover's),
+    // closed.
     assert!(cx.debug_bounds("hidden-color-code").is_none());
     screen::connect(cx);
     let custom = screen::Screen::read(cx)
         .with_role("Button")
         .filter(|n| n.label() == t!("settings.custom"))
-        .nth(1)
+        .nth(2)
         .expect("the hidden items' color should have its own Custom")
         .id();
     cx.simulate_a11y_action(custom, gpui::AccessibleAction::Expand);
@@ -192,12 +193,13 @@ fn header_color_codes_apply_to_their_own_color(cx: &mut TestAppContext) {
         cx.debug_bounds("header-colors-faint").is_none(),
         "the theme's header reads"
     );
-    // The Customs: the accent's, the hidden items', then the header's background (the third).
+    // The Customs: the accent's, the file hover's, the hidden items', then the header's background
+    // (the fourth).
     screen::connect(cx);
     let custom = screen::Screen::read(cx)
         .with_role("Button")
         .filter(|n| n.label() == t!("settings.custom"))
-        .nth(2)
+        .nth(3)
         .expect("the header's background should have its own Custom")
         .id();
     cx.simulate_a11y_action(custom, gpui::AccessibleAction::Expand);
@@ -251,6 +253,97 @@ fn header_color_codes_apply_to_their_own_color(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("header-colors-faint").is_none());
+}
+
+/// Fork (`docs/fork/file-hover-color.md`): the file list's hover color offers the accent beside
+/// the theme's and the swatches, and a code of its own. The accent at 12% looks like the
+/// selection and warns; white at 12% on the light list is faint and warns; the theme's is quiet.
+#[gpui::test]
+fn the_file_hover_color_offers_the_accent_and_warns(cx: &mut TestAppContext) {
+    use crate::settings::{HiddenColor, HoverColor, SettingsStore};
+    use crate::workspace::ColorPick;
+    use gpui::Focusable;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), r"C:\o");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
+    let settings = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.clone())
+    };
+    let change = |cx: &mut VisualTestContext, f: fn(&mut crate::settings::Settings)| {
+        cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
+        cx.run_until_parked();
+    };
+    change(cx, |st| st.theme = crate::settings::ThemeMode::Light);
+    let theirs = crate::theme::wash();
+    assert_eq!(crate::theme::file_hover(), theirs, "the theme's by default");
+
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.appearance"));
+    assert!(cx.debug_bounds("file-hover-sample").is_some());
+    assert!(cx.debug_bounds("file-hover-faint").is_none());
+    assert!(cx.debug_bounds("file-hover-like-selection").is_none());
+
+    // The accent: its own swatch, named as the accent.
+    screen::connect(cx);
+    let accent = screen::Screen::read(cx)
+        .with_role("RadioButton")
+        .find(|n| n.label() == t!("settings.accent"))
+        .expect("the hover's colors should offer the accent")
+        .id();
+    cx.simulate_a11y_action(accent, gpui::AccessibleAction::Click);
+    cx.run_until_parked();
+    assert_eq!(settings(cx).file_hover_color, HoverColor::Accent);
+    let (hover, signal) = (crate::theme::file_hover(), crate::theme::signal());
+    assert_eq!((hover.r, hover.g, hover.b), (signal.r, signal.g, signal.b));
+    assert!((hover.a - theirs.a).abs() < 1e-6, "at the theme's opacity");
+    assert_eq!(
+        crate::theme::wash(),
+        theirs,
+        "menus and buttons keep the wash"
+    );
+    change(cx, |st| {
+        st.file_hover_opacity = Some(12).try_into().unwrap();
+    });
+    assert!(cx.debug_bounds("file-hover-like-selection").is_some());
+
+    // A code of its own applies to the hover alone. Its Custom is the second, after the accent's.
+    screen::connect(cx);
+    let custom = screen::Screen::read(cx)
+        .with_role("Button")
+        .filter(|n| n.label() == t!("settings.custom"))
+        .nth(1)
+        .expect("the hover's color should have its own Custom")
+        .id();
+    cx.simulate_a11y_action(custom, gpui::AccessibleAction::Expand);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("file-hover-color-code").is_some());
+    assert!(cx.debug_bounds("hidden-color-code").is_none());
+    let input = read_settings(&ws, cx, |p, _| p.color_input_for_test(ColorPick::Hover))
+        .expect("settings page should have the hover's code");
+    cx.update(|window, cx| {
+        let handle = input.focus_handle(cx);
+        window.focus(&handle, cx);
+    });
+    cx.simulate_input("#FFFFFF");
+    cx.run_until_parked();
+    let s = settings(cx);
+    assert_eq!(s.file_hover_color, HoverColor::Color(0x00ff_ffff));
+    assert_eq!(s.hidden_file_color, HiddenColor::Default);
+    assert!(
+        cx.debug_bounds("file-hover-faint").is_some(),
+        "white on white"
+    );
+
+    change(cx, |st| {
+        st.file_hover_color = HoverColor::Default;
+        st.file_hover_opacity = None.try_into().unwrap();
+    });
+    assert_eq!(crate::theme::file_hover(), theirs);
+    assert!(cx.debug_bounds("file-hover-faint").is_none());
+    assert!(cx.debug_bounds("file-hover-like-selection").is_none());
 }
 
 /// Fork (`docs/fork/search-box-color.md`): the search boxes' fill and text each have their own

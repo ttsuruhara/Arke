@@ -319,7 +319,7 @@ impl Explorer {
                 theme::clear()
             })
             .when(is_selected, |d| d.bg(theme::file_selection(focused)))
-            .when(!is_selected, |d| d.hover(|s| s.bg(theme::wash())))
+            .when(!is_selected, |d| d.hover(|s| s.bg(theme::file_hover())))
     }
 
     /// The tab whose list runs the drops on this list's places, and their countdowns.
