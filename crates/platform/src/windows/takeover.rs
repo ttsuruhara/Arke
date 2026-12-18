@@ -2274,6 +2274,28 @@ mod tests {
         );
     }
 
+    /// Without a wait, an ended process goes when the list reaches its bound: the query-only handle
+    /// still reads its exit code.
+    #[test]
+    fn an_ended_query_only_process_goes_at_the_bound() {
+        let (mut early, _rx) = early();
+        let mut child = std::process::Command::new("cmd.exe")
+            .args(["/d", "/c", "exit 0"])
+            .spawn()
+            .expect("cmd.exe starts");
+        let pid = child.id();
+        // Opened before the wait: the child's own handle keeps it openable even once it ends.
+        let process = Process::open(pid, PROCESS_QUERY_LIMITED_INFORMATION)
+            .expect("the child can be opened query-only");
+        assert!(child.wait().expect("the child ends").success());
+        assert!(exited(&process), "it ended");
+        early.note(pid, None, Some(process));
+        for n in 0..takeover::JUDGED_BOUND as u32 {
+            early.note(0x7FFF_0001 + 2 * n, None, None);
+        }
+        assert!(!early.judged.contains(pid), "the ended process was pruned");
+    }
+
     /// A process is removed when its end is reported, by its own entry's serial: a report for an
     /// entry that is gone already removes nothing.
     #[test]
