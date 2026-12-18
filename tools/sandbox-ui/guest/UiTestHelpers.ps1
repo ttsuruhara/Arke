@@ -21,7 +21,7 @@ function Wait-Until([scriptblock]$Condition, [string]$What, [int]$TimeoutSeconds
 }
 
 function Save-WindowImage([IntPtr]$Handle, [string]$Path) {
-    # PrintWindow はほかの窓に隠れていても撮れる。2 = PW_RENDERFULLCONTENT(WPF の描画も写す)。
+    # PrintWindow はほかの窓に隠れていても撮れる。2 = PW_RENDERFULLCONTENT(DirectX で描く窓も写す)。
     $rect = New-Object SandboxUiNative+RECT
     [void][SandboxUiNative]::GetWindowRect($Handle, [ref]$rect)
     $bitmap = New-Object System.Drawing.Bitmap ($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top)

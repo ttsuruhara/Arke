@@ -98,8 +98,9 @@ function New-SandboxConfig {
         @{ Host = $runDir; Guest = $guestOut; ReadOnly = 'false' },
         @{ Host = $PwshDir; Guest = $guestPwsh; ReadOnly = 'true' }
     )
+    # ホスト側のパスは利用者の環境しだいで & や < を含みうるので、XML 用に変換して埋め込む。
     $mapped = ($folders | ForEach-Object {
-            "<MappedFolder><HostFolder>$($_.Host)</HostFolder><SandboxFolder>$($_.Guest)</SandboxFolder><ReadOnly>$($_.ReadOnly)</ReadOnly></MappedFolder>"
+            "<MappedFolder><HostFolder>$([Security.SecurityElement]::Escape($_.Host))</HostFolder><SandboxFolder>$($_.Guest)</SandboxFolder><ReadOnly>$($_.ReadOnly)</ReadOnly></MappedFolder>"
         }) -join ''
     # vGPU は必ず切る。有効だとログオン中に dwm.exe が落ち続け、「接続が失われました」で止まる。
     return "<Configuration><vGPU>Disable</vGPU><Networking>Disable</Networking><ClipboardRedirection>Disable</ClipboardRedirection><MappedFolders>$mapped</MappedFolders></Configuration>"
