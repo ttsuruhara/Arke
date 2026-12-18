@@ -188,7 +188,7 @@ impl DraggedFiles {
             source,
             ix: 0,
             shelf: None,
-            parent_column: false,
+            level: None,
             recycled: None,
             path_bar: Some(drag),
         }
@@ -728,6 +728,7 @@ impl DragPreview {
                 label: bar.label.clone(),
                 count: 1,
                 kind: FileKind::Folder,
+                ext: String::new(),
                 grab: gpui::Point::default(),
             };
         }
@@ -2011,6 +2012,7 @@ fn wait_for_shortcut(
         }
         Source::Files
         | Source::Shelf
+        | Source::PathBar
         | Source::Shell
         | Source::Recycled
         | Source::Favorite

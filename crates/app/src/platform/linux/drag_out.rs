@@ -85,6 +85,7 @@ mod tests {
             copy: true,
             moves: false,
             links: true,
+            prefer_links: false,
         };
         assert_eq!(
             actions(shelf),

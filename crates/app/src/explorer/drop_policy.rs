@@ -1028,7 +1028,9 @@ fn open_with(input: &DropInput<'_>) -> DropDecision {
 /// to be handed on before it returns.
 fn wait_for_shortcut(input: &DropInput<'_>) -> DropDecision {
     let can_wait = match input.source {
-        Source::Files | Source::Shelf | Source::Virtual | Source::Recycled => true,
+        Source::Files | Source::Shelf | Source::PathBar | Source::Virtual | Source::Recycled => {
+            true
+        }
         // Files no shortcut may be made to may be a program's placeholders (#699).
         Source::External => input.allowed.links,
         Source::Shell | Source::Favorite | Source::Tab { .. } => false,
