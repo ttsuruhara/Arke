@@ -235,7 +235,7 @@ mod access_tests {
 
     /// No key for these: every letter of their words was taken by something they share a menu
     /// with.
-    const NO_KEY: [(&str, &str); 7] = [
+    const NO_KEY: [(&str, &str); 9] = [
         ("fr", "fav_file_remove"),
         ("es", "copy_rel"),
         ("es", "link"),
@@ -243,6 +243,10 @@ mod access_tests {
         ("es", "free"),
         ("es", "compare"),
         ("pt-BR", "compare"),
+        // A favorite's "Change icon" (personal fork): every letter of it is another row's in the
+        // favorite's menu, "More options" included.
+        ("pt-BR", "change_icon"),
+        ("pl", "change_icon"),
     ];
 
     /// The own items each menu can show at once, by their `access.*` key. An item that never shows
