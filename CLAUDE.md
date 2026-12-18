@@ -25,3 +25,9 @@ Conventional Commits のまま英語にします([tools/check-commit-msg.sh](too
 
 コードの規約は [CONTRIBUTING.md](CONTRIBUTING.md)、構成は
 [docs/architecture.md](docs/architecture.md) を参照してください(どちらも本家のまま)。
+
+## Windows Sandbox での画面確認
+
+`pwsh -NoProfile -File tools/sandbox-ui/Invoke-SandboxUiTest.ps1` でビルドから
+フォルダーの起動・関連付け・引き継ぎの確認まで行う。ビルド済みなら `-SkipPublish` を付ける。
+必要な環境と出力先は [Windows Sandbox の手順](docs/KNOWLEDGE.md#windows-sandbox-でフォルダーを開くテスト)を参照。

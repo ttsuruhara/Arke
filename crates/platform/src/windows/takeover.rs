@@ -81,8 +81,8 @@ use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::Win32::System::SystemServices::{SFGAO_FILESYSTEM, SFGAO_STREAM};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThreadId, GetExitCodeProcess, GetProcessTimes, INFINITE,
-    OpenProcess, OpenProcessToken, PROCESS_BASIC_INFORMATION, PROCESS_NAME_WIN32,
-    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    OpenProcess, OpenProcessToken, PROCESS_ACCESS_RIGHTS, PROCESS_BASIC_INFORMATION,
+    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
     QueryFullProcessImageNameW, RegisterWaitForSingleObject, TerminateProcess, UnregisterWaitEx,
     WT_EXECUTEONLYONCE,
 };
@@ -1023,15 +1023,29 @@ impl Drop for EarlyHook {
 }
 
 /// A process handle, closed on drop.
-struct Process(Owned<HANDLE>);
+struct Process {
+    handle: Owned<HANDLE>,
+    can_wait: bool,
+}
+
+impl Process {
+    fn open(pid: u32, access: PROCESS_ACCESS_RIGHTS) -> Option<Self> {
+        // SAFETY: OpenProcess returns a new handle on success.
+        let handle = unsafe { OpenProcess(access, false, pid) }.ok()?;
+        Some(Self {
+            // SAFETY: we own this handle; Owned closes it once.
+            handle: unsafe { Owned::new(handle) },
+            can_wait: access.contains(PROCESS_SYNCHRONIZE),
+        })
+    }
+}
 
 /// What is kept for a judged process. Fields drop in order: the wait is unregistered before the
 /// handle it waits on closes.
 struct Kept {
     /// Reported by `wait` when the process ends.
     serial: u32,
-    /// `None` when it couldn't be registered (no `SYNCHRONIZE` access): the entry then goes when
-    /// [`takeover::Judged`] reaches its bound.
+    /// Without a wait, [`takeover::Judged`] checks for exit when it reaches its bound.
     _wait: Option<ExitWait>,
     /// Keeps the id from going to another process while noted. `None`: it couldn't be opened, so
     /// it can't be ended either; dropped when the list reaches its bound.
@@ -1055,33 +1069,26 @@ impl Drop for ExitWait {
 /// Opens a process to keep while it is noted: with `SYNCHRONIZE` so its end can be waited for,
 /// else query-only.
 fn open_kept(pid: u32) -> Option<Process> {
-    // SAFETY: OpenProcess only returns a handle, closed when its `Process` drops.
-    unsafe {
-        OpenProcess(
-            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
-            false,
-            pid,
-        )
-    }
-    // SAFETY: as above.
-    .or_else(|_| unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) })
-    .ok()
-    // SAFETY: OpenProcess just opened this handle for us; Owned closes it once.
-    .map(|handle| Process(unsafe { Owned::new(handle) }))
+    Process::open(pid, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE)
+        .or_else(|| Process::open(pid, PROCESS_QUERY_LIMITED_INFORMATION))
 }
 
-/// Registers a wait on `handle` that posts [`WM_PROCESS_EXITED`] with `serial` to `thread` once,
-/// when it is signaled (a process: when it ends).
-fn watch_exit(handle: &Process, thread: u32, serial: u32) -> Option<ExitWait> {
+/// Posts [`WM_PROCESS_EXITED`] with `serial` to `thread` once when `process` ends, if waitable.
+fn watch_exit(process: &Process, thread: u32, serial: u32) -> Option<ExitWait> {
+    // A query-only handle can raise STATUS_THREADPOOL_HANDLE_EXCEPTION inside the call,
+    // before RegisterWaitForSingleObject can return an error.
+    if !process.can_wait {
+        return None;
+    }
     // The thread and the serial travel as the context value; nothing is allocated or shared.
     let context = usize::try_from((u64::from(thread) << 32) | u64::from(serial)).ok()?;
     let mut wait = HANDLE::default();
-    // SAFETY: `wait` is a valid out pointer; `handle` stays open until the wait is unregistered
+    // SAFETY: `wait` is a valid out pointer; the waitable handle stays open until unregistered
     // (`Kept` drops the wait first). The callback only reads the context value and posts.
     unsafe {
         RegisterWaitForSingleObject(
             &raw mut wait,
-            *handle.0,
+            *process.handle,
             Some(on_process_exited),
             Some(std::ptr::without_provenance(context)),
             INFINITE,
@@ -1322,7 +1329,7 @@ impl Early {
         // SAFETY: `buf` is writable for `len` characters; the handle has query access.
         let named = unsafe {
             QueryFullProcessImageNameW(
-                *process.0,
+                *process.handle,
                 PROCESS_NAME_WIN32,
                 PWSTR(buf.as_mut_ptr()),
                 &raw mut len,
@@ -1350,7 +1357,7 @@ impl Early {
             log::info!("takeover: early: Shift held, leaving explorer.exe {args}");
             return None;
         }
-        if leaves_to_explorer(integrity_level(*process.0), self.ours) {
+        if leaves_to_explorer(integrity_level(*process.handle), self.ours) {
             log::info!("takeover: early: launcher above Arke's integrity level, leaving it");
             return None;
         }
@@ -1395,17 +1402,14 @@ impl Early {
         select: Vec<String>,
     ) -> bool {
         let takeover::Launched { target, unchecked } = launched;
-        // SAFETY: a terminate-only handle, closed when it drops.
-        let Ok(handle) = (unsafe { OpenProcess(PROCESS_TERMINATE, false, pid) }) else {
+        let Some(killer) = Process::open(pid, PROCESS_TERMINATE) else {
             log::info!("takeover: early: cannot end File Explorer's launcher for {target:?}");
             return false;
         };
-        // SAFETY: OpenProcess just opened this handle for us; Owned closes it once.
-        let killer = Process(unsafe { Owned::new(handle) });
         // SAFETY: ends `explorer.exe <folder>`, the launcher looked at above (the caller's handle
         // keeps its id from being reused); the shell and every other File Explorer process are left
         // alone. Exit code 1 is what File Explorer's launcher returns on its own, too.
-        if let Err(err) = unsafe { TerminateProcess(*killer.0, 1) } {
+        if let Err(err) = unsafe { TerminateProcess(*killer.handle, 1) } {
             log::debug!("takeover: early: launcher gone ({err}), leaving it to the watcher");
             return false;
         }
@@ -1813,7 +1817,7 @@ fn parent_pid(process: &Process) -> Option<u32> {
     // SAFETY: `info` is writable for its size; the handle has query access.
     let status = unsafe {
         NtQueryInformationProcess(
-            *process.0,
+            *process.handle,
             ProcessBasicInformation,
             (&raw mut info).cast(),
             size_of::<PROCESS_BASIC_INFORMATION>() as u32,
@@ -1836,7 +1840,7 @@ fn command_line(process: &Process) -> Option<String> {
         // SAFETY: `buf` is writable for `bytes` bytes; the handle has query access.
         let status = unsafe {
             NtQueryInformationProcess(
-                *process.0,
+                *process.handle,
                 ProcessCommandLineInformation,
                 buf.as_mut_ptr().cast(),
                 bytes,
@@ -1882,7 +1886,7 @@ fn process_created(process: &Process) -> Option<u64> {
     // SAFETY: the out pointers are valid; the handle has query access.
     unsafe {
         GetProcessTimes(
-            *process.0,
+            *process.handle,
             &raw mut created,
             &raw mut exited,
             &raw mut kernel,
@@ -1902,7 +1906,7 @@ fn ticks(t: FILETIME) -> u64 {
 fn exited(process: &Process) -> bool {
     let mut code = 0u32;
     // SAFETY: valid out pointer; the handle has query access.
-    let read = unsafe { GetExitCodeProcess(*process.0, &raw mut code) };
+    let read = unsafe { GetExitCodeProcess(*process.handle, &raw mut code) };
     // A process that ended with exit code 259 counts as running: kept a little longer, harmless.
     read.is_err() || code != STILL_ACTIVE
 }
@@ -2110,12 +2114,8 @@ mod tests {
 
     /// A handle to Arke's own process, which stands in for one the hook saw.
     fn own_process() -> Process {
-        // SAFETY: a query-only handle to this process, closed when it drops.
-        let handle =
-            unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, std::process::id()) };
-        let handle = handle.expect("this process can be opened");
-        // SAFETY: OpenProcess just opened this handle for us; Owned closes it once.
-        Process(unsafe { Owned::new(handle) })
+        Process::open(std::process::id(), PROCESS_QUERY_LIMITED_INFORMATION)
+            .expect("this process can be opened")
     }
 
     #[test]
@@ -2257,13 +2257,32 @@ mod tests {
         assert!(!exited(&process), "it runs");
     }
 
+    /// The fallback handle can keep a pid alive, but registering a wait on it can crash Arke.
+    #[test]
+    fn a_query_only_process_is_kept_without_an_exit_wait() {
+        let (mut early, _rx) = early();
+        let me = std::process::id();
+        let process = own_process();
+        assert!(watch_exit(&process, early.thread, 0).is_none());
+        early.note(me, None, Some(process));
+        for pid in 0..takeover::JUDGED_BOUND as u32 {
+            early.note(0x7FFF_0001 + 2 * pid, None, None);
+        }
+        assert!(
+            early.judged.contains(me),
+            "the live process survives pruning"
+        );
+    }
+
     /// A process is removed when its end is reported, by its own entry's serial: a report for an
     /// entry that is gone already removes nothing.
     #[test]
     fn an_ended_process_goes_when_its_report_comes() {
         let (mut early, _rx) = early();
         let me = std::process::id();
-        early.note(me, None, open_kept(me));
+        let process = open_kept(me).expect("can open this process with SYNCHRONIZE");
+        assert!(watch_exit(&process, early.thread, 0).is_some());
+        early.note(me, None, Some(process));
         let serial = early.next_serial.wrapping_sub(1);
         let other = 0x7FFF_0001;
         early.note(other, None, None);
@@ -2297,13 +2316,16 @@ mod tests {
         // SAFETY: an unnamed manual-reset event, closed when `event` drops.
         let event = unsafe { CreateEventW(None, true, false, PCWSTR::null()) };
         let event = event.expect("an event");
-        // SAFETY: CreateEventW just made this handle for us; Owned closes it once.
-        let event = Process(unsafe { Owned::new(event) });
+        let event = Process {
+            // SAFETY: CreateEventW just made this handle for us; Owned closes it once.
+            handle: unsafe { Owned::new(event) },
+            can_wait: true,
+        };
         // SAFETY: plain Win32 call.
         let thread = unsafe { GetCurrentThreadId() };
         let wait = watch_exit(&event, thread, 7).expect("the wait is registered");
         // SAFETY: `event` is a valid event handle.
-        assert!(unsafe { SetEvent(*event.0) }.is_ok());
+        assert!(unsafe { SetEvent(*event.handle) }.is_ok());
         let deadline = Instant::now() + Duration::from_secs(10);
         let serial = loop {
             // SAFETY: valid out pointer; takes only the exit report.

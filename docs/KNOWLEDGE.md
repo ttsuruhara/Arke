@@ -2,6 +2,16 @@
 
 このフォーク(ttsuruhara/Arke)を保守するうえでの知見です。本家の文書には載せない内容を置きます。
 
+### フォルダーの監視でプロセスの終了を待つには SYNCHRONIZE が必要
+
+`arke.log` に `0xC000070A` と `thread takeover` が残り、ダンプの例外引数の先頭が
+`0xC0000022` (アクセス拒否) なら、[終了監視の登録](../crates/platform/src/windows/takeover.rs)を確認する。
+`OpenProcess` が照会専用でしか成功しない場合、そのハンドルを
+[`RegisterWaitForSingleObject`](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-registerwaitforsingleobject)
+に渡すと、戻り値を検査する前に Windows が例外を送出することがある。
+`SYNCHRONIZE` を取得できた場合だけ登録し、照会専用ならプロセス ID の再利用を防ぐためにハンドルを保持する。
+この場合も `Judged` の一覧整理時に `GetExitCodeProcess` で終了を確認できる。
+
 ### ファイル選択の背景と共通のアクセント色
 
 [theme.rs](../crates/ui/src/theme.rs) の `a_signal_wash` はファイル選択以外にも使う。
@@ -58,6 +68,19 @@ Git には特定のパスを取り込み対象から恒久的に外す機能が�
 低いウィンドウでは、合計が実際の空きより大きくなる。すると大きすぎる最小値がそのまま保たれ、
 タブが画面外に押し出される(お気に入りのドラッグのテストで判明した)。末尾の空き領域の余りを
 足し、列の下端からはみ出した分を引く。
+
+### Windows Sandbox でフォルダーを開くテスト
+
+`wsb` CLI と、展開済みの zip 版 PowerShell 7 (`%USERPROFILE%\.sandbox-tools\PowerShell-7\pwsh.exe`、
+別の場所なら `-PwshDir` でフォルダーを指定) を用意する。既存のサンドボックスがある場合は開始しない。
+`pwsh -NoProfile -File tools/sandbox-ui/Invoke-SandboxUiTest.ps1` でリリースビルドし、
+`-SkipPublish` を付けると既存の `target/release/arke.exe` を使う。接続窓は起動後にサブ画面へ移す。
+
+ネットワーク・クリップボード・仮想 GPU を無効にし、ゲストだけで設定と見本フォルダーを作る。
+直接起動、シェルの関連付け、`explorer.exe` の起動を順に試し、タイトルとログを照合する。
+`target/sandbox-ui/<日時>/` に各画面の PNG、`result.json`、ログが残る。
+ホスト固有の登録や権限は再現しない。照会専用ハンドルの確認には
+`cargo nextest run --locked -p arke-platform -E 'test(windows::takeover::)'` を使う。
 
 ### Windows でのテストの実行と失敗の切り分け
 
