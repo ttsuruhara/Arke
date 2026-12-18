@@ -33,7 +33,11 @@ fn read(root: &Path, name: &str) -> Result<String> {
 /// What is wrong in the places that list the languages, none when they agree with the list.
 pub(super) fn problems(root: &Path) -> Result<Vec<String>> {
     let mut found = Vec::new();
-    readmes(root, &mut found);
+    // The personal fork keeps only its own README.md and deletes the translated ones when it
+    // takes the upstream (tools/merge-upstream.ps1), so it has no READMEs to check.
+    if root.join("README.ja.md").is_file() {
+        readmes(root, &mut found);
+    }
     typos(root, &mut found)?;
     changelogs(&mut found);
     installer(root, &mut found)?;

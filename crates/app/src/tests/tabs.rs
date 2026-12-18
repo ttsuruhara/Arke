@@ -2719,11 +2719,13 @@ fn favorites_last_above_keep_the_list_and_the_list_below_gives_way(cx: &mut Test
     );
 }
 
-/// A short window: the tabs give way first, down to a stack of them with the active one on top
-/// (#318), so the places keep as much of their room as they can.
+/// A short window: the tabs give way, down to a stack of them with the active one on top
+/// (#318). In the personal fork This PC's drives give way to the tabs first, and the favorites
+/// keep their room (`docs/fork/vertical-tabs-height.md`), so the window is shorter than the
+/// upstream's 520 before the tabs stack.
 #[gpui::test]
 fn a_short_window_stacks_the_tabs_before_the_places_shrink(cx: &mut TestAppContext) {
-    let (ws, cx) = sidebar_with_tabs(cx, 20, 520.);
+    let (ws, cx) = sidebar_with_tabs(cx, 20, 340.);
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     assert!(

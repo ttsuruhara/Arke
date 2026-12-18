@@ -1932,8 +1932,9 @@ fn crumb_piece(
         .drop_target(place)
         // Dragged, it hands its folder on, as File Explorer's address bar does: its path to
         // another program, a shortcut to File Explorer, and to the favorites and the shelf
-        // (`drop_policy.rs`). Not a server's or a phone's folder, which has no path for Windows.
-        .when(!arke_core::remote::is_remote(&target), |d| {
+        // (`drop_policy.rs`). Not a server's, a phone's or an archive's folder, which has no
+        // path for Windows.
+        .when(!arke_core::site::off_disk(&target), |d| {
             let dragged = super::DraggedFiles::from_path_bar(
                 cx.entity().downgrade(),
                 super::PathBarDrag {

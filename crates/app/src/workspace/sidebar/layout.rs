@@ -372,6 +372,14 @@ impl Sidebar {
                 }
                 _ => {}
             }
+            // The Recycle Bin and the Shelf right under the favorites are theirs, as they read:
+            // their room is kept with them (`fit.rs`).
+            if under_favorites
+                && matches!(section, Item::RecycleBin | Item::Shelf)
+                && let Some(range) = favorites.as_mut()
+            {
+                range.end = items.len();
+            }
             if items.len() > drawn_before {
                 last = Some(*section);
             }

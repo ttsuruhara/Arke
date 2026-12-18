@@ -3054,10 +3054,10 @@ mod tests {
                 assert_eq!(apart(p, HoverTint::Theme, pct), !light_8, "{pct:?}");
             }
         }
-        // The built-in accent at 12% is the selection's color, or near it.
-        for p in [&LIGHT, &DARK, &GRAY] {
-            assert!(!apart(p, HoverTint::Accent, Some(12)));
-        }
+        // The built-in accent at 12% is the light theme's selection; the dark ones select at 20%.
+        assert!(!apart(&LIGHT, HoverTint::Accent, Some(12)));
+        assert!(apart(&DARK, HoverTint::Accent, Some(12)));
+        assert!(apart(&GRAY, HoverTint::Accent, Some(12)));
         assert!(!apart(&LIGHT, HoverTint::Accent, Some(10)));
         assert!(apart(&DARK, HoverTint::Accent, Some(10)));
         // Red near the light theme's orange selection.
