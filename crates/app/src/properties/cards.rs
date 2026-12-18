@@ -243,7 +243,7 @@ fn category_color(category: Category) -> gpui::Rgba {
         Category::Archives => FileKind::Archive,
         Category::Other => return theme::text_subtle(),
     };
-    theme::file_glyph(kind).map_or_else(theme::text_subtle, |(_, color)| color)
+    theme::kind_color(kind)
 }
 
 fn category_name(category: Category) -> String {
@@ -411,7 +411,8 @@ impl Properties {
     }
 
     fn opens_with_row(&self, cx: &mut Context<Self>) -> Option<CardRow> {
-        self.single().filter(|r| !r.entry.is_dir_like())?;
+        self.single()
+            .filter(|r| !r.entry.is_dir_like() && !self.is_archived())?;
         let app = self
             .loaded
             .as_ref()

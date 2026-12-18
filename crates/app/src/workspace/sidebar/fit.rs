@@ -258,7 +258,7 @@ impl Sidebar {
         Some(floors(
             (above, below),
             shared,
-            Workspace::tab_list_min_height(&self.props.tabs.rows),
+            Workspace::tab_list_min_height(self.props.tabs.rows.len()),
             split,
             theme::h_row_side(),
         ))

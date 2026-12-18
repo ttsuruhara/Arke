@@ -1,6 +1,12 @@
-//! Per-folder view memory, like Windows File Explorer: the view mode, icon size, sort and Details
-//! columns (which show, their order and widths) the user picked in a folder come back whenever that
-//! folder is opened again, in any tab and after a restart.
+//! Per-folder view memory, like Windows File Explorer: the view mode, icon size and sort the user
+//! picked in a folder come back whenever that folder is opened again, in any tab and after a restart.
+//! So do its grouping and where its folders go (#309, #478) and its Details columns (#732, #1020),
+//! once picked there.
+//!
+//! A folder never set takes what the nearest folder above it set (#905): its view and sort from
+//! the nearest remembered one, and each of folder order and columns from the nearest one that has
+//! it. Not its grouping: that is the folder's own, or else the default in Settings (#478). A
+//! folder set later above it reaches it the next time it opens.
 //!
 //! Stored in its own file, `%APPDATA%\Arke\folder_views.json`, next to `settings.json` rather than
 //! inside it:
@@ -15,7 +21,7 @@
 //! Like the settings, the file is read and written on background threads only (never the UI
 //! thread): reads at startup, writes after a short pause that merges a burst of changes.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -23,9 +29,10 @@ use arke_core::sort::{MAX_SORT_KEYS, SortColumn, SortKey};
 use gpui::{App, AppContext, Context, Entity, Global, Task};
 use serde::{Deserialize, Serialize};
 
+use crate::explorer::groups::Grouping;
 use crate::explorer::{IconSize, ViewMode};
-use crate::prefs::Col;
-use crate::settings::SortBy;
+use crate::prefs::FolderColumns;
+use crate::settings::{FolderOrder, SortBy};
 
 /// How many folders are remembered; the least recently used one is forgotten first.
 pub(crate) const MAX_FOLDERS: usize = 1000;
@@ -48,141 +55,54 @@ pub(crate) struct FolderView {
     pub(crate) ascending: bool,
     /// Further sort keys (Shift+click in the header).
     pub(crate) then: [Option<SortKey>; MAX_SORT_KEYS - 1],
-    /// Details columns sized in this folder; the others follow the widths shared by every folder
-    /// (`column_widths` in `settings.json`).
-    pub(crate) widths: ColWidths,
-    /// Which Details columns show and their order, as picked in this folder (`None`: the ones
-    /// shared by every folder, from Settings).
-    pub(crate) columns: Option<ColLayout>,
+    /// Grouping, folder order and columns picked in this folder itself.
+    pub(crate) picked: Picked,
 }
 
-/// The Details columns after Name as picked in one folder: their order and which of them show.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ColLayout {
-    /// Left to right, shown or not (as `prefs::order`).
-    pub(crate) order: [Col; Col::MOVABLE.len()],
-    /// One bit per shown column (`1 << col as usize`).
-    shown: u16,
-}
-
-impl ColLayout {
-    /// The columns as Settings has them for every folder.
-    pub(crate) fn shared() -> Self {
-        let mut out = Self {
-            order: crate::prefs::order(),
-            shown: 0,
-        };
-        for col in Col::MOVABLE {
-            out.set_shown(col, col.shown());
-        }
-        out
-    }
-
-    /// Whether `col` shows (Name always does; Location only in search results, never here).
-    pub(crate) const fn shows(self, col: Col) -> bool {
-        match col {
-            Col::Name => true,
-            Col::Location => false,
-            _ => self.shown & (1 << col as usize) != 0,
-        }
-    }
-
-    pub(crate) const fn set_shown(&mut self, col: Col, on: bool) {
-        let bit = 1 << col as usize;
-        if on {
-            self.shown |= bit;
-        } else {
-            self.shown &= !bit;
-        }
-    }
-
-    /// As stored: the order and the shown columns by their `settings.json` key.
-    fn to_stored(self) -> StoredColumns {
-        StoredColumns {
-            order: crate::prefs::order_keys(&self.order),
-            shown: self
-                .order
-                .into_iter()
-                .filter(|&col| self.shows(col))
-                .map(|col| col.key().to_owned())
-                .collect(),
-        }
-    }
-
-    /// From the file: the order read as `column_order` in Settings is (unknown columns dropped,
-    /// missing ones at their default place); unknown shown columns are dropped.
-    fn from_stored(stored: &StoredColumns) -> Self {
-        let mut out = Self {
-            order: crate::prefs::parse_order(&stored.order),
-            shown: 0,
-        };
-        for col in stored.shown.iter().filter_map(|k| Col::from_key(k)) {
-            if Col::MOVABLE.contains(&col) {
-                out.set_shown(col, true);
-            }
-        }
-        out
-    }
-}
-
-/// [`ColLayout`] as stored.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-struct StoredColumns {
-    order: Vec<String>,
-    shown: Vec<String>,
-}
-
-/// Details column widths sized by hand in one folder, in pixels. A column not sized there has
-/// none and follows the width shared by every folder.
+/// What a folder may set beyond its view and sort; `None` where it hasn't, which takes the
+/// nearest folder above that has (see [`FolderViews::resolve`]), or else the settings. The
+/// grouping is the exception: it never comes from a folder above.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct ColWidths([u16; Col::ALL.len()]);
+pub(crate) struct Picked {
+    /// How its list is grouped (#402, #478, #995).
+    pub(crate) group: Option<Grouping>,
+    /// Where its folders go (#309).
+    pub(crate) folders: Option<FolderOrder>,
+    /// Its Details columns (#732, #1020).
+    pub(crate) columns: Option<FolderColumns>,
+}
 
-impl ColWidths {
-    /// No column sized: every one follows the shared widths.
-    pub(crate) const NONE: Self = Self([0; Col::ALL.len()]);
-
-    /// The width `col` was sized to here (`None`: the shared width).
-    pub(crate) fn get(self, col: Col) -> Option<gpui::Pixels> {
-        match self.0[col as usize] {
-            0 => None,
-            w => Some(gpui::px(f32::from(w))),
-        }
+impl Picked {
+    /// What this lacks, from `farther`, a folder further up. Not the grouping: that stays the
+    /// folder's own (#478).
+    fn fill_from(&mut self, farther: &Self) {
+        self.folders = self.folders.or(farther.folders);
+        self.columns = self.columns.or(farther.columns);
     }
 
-    /// Size `col` here (`None`: back to the shared width), within the column's allowed range.
-    pub(crate) fn set(&mut self, col: Col, width: Option<gpui::Pixels>) {
-        self.0[col as usize] = width.map_or(0, |w| {
-            // Clamped to at most 1600 px, so it always fits
-            f32::from(col.clamp(w)).round() as u16
-        });
+    /// Nothing is left to take from further up.
+    const fn complete(&self) -> bool {
+        self.folders.is_some() && self.columns.is_some()
     }
+}
 
-    #[cfg(test)]
-    pub(crate) fn is_empty(self) -> bool {
-        self == Self::NONE
-    }
+/// How a folder is to be shown, from what it and the folders above it set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Resolved {
+    /// The view and sort of the nearest remembered folder: this one's own, or the nearest one's
+    /// above it (#905).
+    pub(crate) view: FolderView,
+    /// `view` is the folder's own.
+    pub(crate) own: bool,
+    /// Folder order and columns, each from the nearest folder that set it; the grouping only
+    /// when this folder set it.
+    pub(crate) picked: Picked,
+}
 
-    /// As stored: the sized columns by their `settings.json` key.
-    fn to_stored(self) -> BTreeMap<String, u16> {
-        Col::ALL
-            .into_iter()
-            .filter(|&col| self.0[col as usize] != 0)
-            .map(|col| (col.key().to_owned(), self.0[col as usize]))
-            .collect()
-    }
-
-    /// From the file: unknown columns (a newer Arke) are dropped and sizes out of range are
-    /// brought back into it.
-    fn from_stored(stored: &BTreeMap<String, u16>) -> Self {
-        let mut out = Self::NONE;
-        for (key, &width) in stored {
-            if let Some(col) = Col::from_key(key).filter(|_| width != 0) {
-                out.set(col, Some(gpui::px(f32::from(width))));
-            }
-        }
-        out
-    }
+#[cfg(test)]
+thread_local! {
+    /// Keys made on this thread, so a test can count the work of the code that makes them.
+    pub(crate) static KEY_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The key a folder is remembered under. Windows paths are case-insensitive and the same folder
@@ -194,6 +114,8 @@ impl ColWidths {
 ///
 /// The file saves each folder's path, not this key, so a change to the key is picked up on load.
 pub(crate) fn folder_key(path: &Path) -> String {
+    #[cfg(test)]
+    KEY_CALLS.with(|calls| calls.set(calls.get() + 1));
     let key = arke_core::path::key(path);
     arke_core::path::key(&arke_core::path::normalize(Path::new(&key)))
 }
@@ -242,7 +164,7 @@ struct StoredFolder {
     view: ViewMode,
     /// Missing in files from before icon sizes, or unknown: large icons, as it always was. Explorer's
     /// four sizes are stored by name, sizes in between (the slider) as pixels.
-    #[serde(default, deserialize_with = "lenient_icon_size")]
+    #[serde(default, deserialize_with = "lenient")]
     icons: IconSize,
     sort_by: SortBy,
     #[serde(default)]
@@ -250,22 +172,103 @@ struct StoredFolder {
     /// Secondary and tertiary sort keys; left out when there are none. Older Arke ignores it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     then_by: Vec<StoredKey>,
-    /// Details columns sized in this folder, as `column_widths` in `settings.json` (key and
-    /// pixels); left out when there are none. Missing in older files; older Arke ignores it.
+    /// Grouping picked here; left out when none was. One that can't be read (a newer Arke's) is
+    /// dropped, not the folder. Older Arke ignores these three.
     #[serde(
         default,
-        skip_serializing_if = "BTreeMap::is_empty",
-        deserialize_with = "lenient_widths"
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
     )]
-    column_widths: BTreeMap<String, u16>,
-    /// Which Details columns show and their order, picked in this folder; left out when they are
-    /// the shared ones. Missing in older files; older Arke ignores it.
+    group: Option<StoredGroup>,
+    /// Where folders go, picked here.
     #[serde(
         default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "lenient_columns"
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    folders: Option<FolderOrder>,
+    /// Details columns set here.
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
     )]
     columns: Option<StoredColumns>,
+}
+
+/// A grouping as stored.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct StoredGroup {
+    #[serde(default)]
+    on: bool,
+    /// Left out: by the sort's column.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    by: Option<SortBy>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    folders_own: bool,
+}
+
+impl StoredGroup {
+    fn from_grouping(g: Grouping) -> Self {
+        Self {
+            on: g.on,
+            by: g.by.map(SortBy::from_column),
+            folders_own: g.folders_own,
+        }
+    }
+
+    fn grouping(&self) -> Grouping {
+        Grouping {
+            on: self.on,
+            by: self.by.map(SortBy::column),
+            folders_own: self.folders_own,
+        }
+    }
+}
+
+/// Details columns as stored, by the keys `settings.json` uses for them (`prefs::Col::key`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct StoredColumns {
+    /// The columns after Name that are shown.
+    #[serde(default)]
+    shown: Vec<String>,
+    /// The columns after Name, left to right.
+    #[serde(default)]
+    order: Vec<String>,
+    /// Widths given, in px.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    widths: std::collections::BTreeMap<String, u16>,
+}
+
+impl StoredColumns {
+    fn from_columns(columns: &FolderColumns) -> Self {
+        let (shown, order, widths) = columns.to_keys();
+        Self {
+            shown,
+            order,
+            widths: widths.into_iter().collect(),
+        }
+    }
+
+    fn columns(&self) -> FolderColumns {
+        let widths: Vec<(String, u16)> = self
+            .widths
+            .iter()
+            .map(|(key, width)| (key.clone(), *width))
+            .collect();
+        FolderColumns::from_keys(&self.shown, &self.order, &widths)
+    }
+}
+
+/// A value that can't be read (a newer Arke's, or a hand edit) falls back to the default rather
+/// than dropping the folder.
+fn lenient<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned + Default,
+{
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 /// A further sort key as stored.
@@ -307,37 +310,6 @@ fn then_keys(primary: SortColumn, stored: &[StoredKey]) -> [Option<SortKey>; MAX
         *slot = Some(key);
     }
     out
-}
-
-/// An unknown icon size (edited by hand, or from a newer Arke) falls back to the default rather
-/// than dropping the folder.
-fn lenient_icon_size<'de, D: serde::Deserializer<'de>>(d: D) -> Result<IconSize, D::Error> {
-    let value = serde_json::Value::deserialize(d)?;
-    Ok(serde_json::from_value(value).unwrap_or_default())
-}
-
-/// Column widths that can't be read (a hand edit: not a number, negative, too big) are dropped one
-/// by one rather than dropping the folder.
-fn lenient_widths<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> Result<BTreeMap<String, u16>, D::Error> {
-    let value = serde_json::Value::deserialize(d)?;
-    Ok(value.as_object().map_or_default(|map| {
-        map.iter()
-            .filter_map(|(key, w)| {
-                let w = u16::try_from(w.as_u64()?).ok()?;
-                Some((key.clone(), w))
-            })
-            .collect()
-    }))
-}
-
-/// Columns that can't be read (a hand edit) are the shared ones rather than dropping the folder.
-fn lenient_columns<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> Result<Option<StoredColumns>, D::Error> {
-    let value = serde_json::Value::deserialize(d)?;
-    Ok(serde_json::from_value(value).ok())
 }
 
 /// The file: most recently used folder first.
@@ -395,11 +367,50 @@ impl FolderViews {
 
     /// The remembered view for `path`, counting this as a use (so folders that are opened often
     /// aren't the ones forgotten).
+    #[cfg(test)]
     pub(crate) fn get(&mut self, path: &Path) -> Option<FolderView> {
         let now = self.tick();
         let slot = self.slots.get_mut(&folder_key(path))?;
         slot.used = now;
         Some(slot.view)
+    }
+
+    /// How `path` is to be shown: its own remembered view, or the nearest remembered folder's
+    /// above it, with folder order and columns each from the nearest folder that set it (#905).
+    /// Its grouping is its own only (#478). `None` when neither it nor any folder above it is remembered. Counts as a use
+    /// of `path` only. String work over the path's few ancestors; the file system isn't asked.
+    pub(crate) fn resolve(&mut self, path: &Path) -> Option<Resolved> {
+        let now = self.tick();
+        let mut found: Option<Resolved> = None;
+        for (depth, dir) in path.ancestors().enumerate() {
+            if dir.as_os_str().is_empty() {
+                break;
+            }
+            let Some(slot) = self.slots.get_mut(&folder_key(dir)) else {
+                continue;
+            };
+            if depth == 0 {
+                slot.used = now;
+            }
+            if let Some(resolved) = found.as_mut() {
+                resolved.picked.fill_from(&slot.view.picked);
+            } else {
+                let mut picked = slot.view.picked;
+                if depth != 0 {
+                    // A folder above doesn't group this one (#478).
+                    picked.group = None;
+                }
+                found = Some(Resolved {
+                    view: slot.view,
+                    own: depth == 0,
+                    picked,
+                });
+            }
+            if found.as_ref().is_some_and(|r| r.picked.complete()) {
+                break;
+            }
+        }
+        found
     }
 
     /// The remembered view for `path`, without counting it as a use.
@@ -462,8 +473,14 @@ impl FolderViews {
                         .flatten()
                         .map(|k| StoredKey::from_key(*k))
                         .collect(),
-                    column_widths: s.view.widths.to_stored(),
-                    columns: s.view.columns.map(ColLayout::to_stored),
+                    group: s.view.picked.group.map(StoredGroup::from_grouping),
+                    folders: s.view.picked.folders,
+                    columns: s
+                        .view
+                        .picked
+                        .columns
+                        .as_ref()
+                        .map(StoredColumns::from_columns),
                 })
                 .collect(),
         }
@@ -482,8 +499,11 @@ impl FolderViews {
                     column: folder.sort_by.column(),
                     ascending: !folder.descending,
                     then: then_keys(folder.sort_by.column(), &folder.then_by),
-                    widths: ColWidths::from_stored(&folder.column_widths),
-                    columns: folder.columns.as_ref().map(ColLayout::from_stored),
+                    picked: Picked {
+                        group: folder.group.as_ref().map(StoredGroup::grouping),
+                        folders: folder.folders,
+                        columns: folder.columns.as_ref().map(StoredColumns::columns),
+                    },
                 },
             );
         }
@@ -648,10 +668,11 @@ impl FolderViewStore {
         self.views.len()
     }
 
-    /// The remembered view for `path` (a use for the least-recently-used order). The new order is
-    /// only kept in memory until the next save: opening a folder alone doesn't write the file.
-    pub(crate) fn lookup(&mut self, path: &Path) -> Option<FolderView> {
-        self.views.get(path)
+    /// How `path` is to be shown, its own view or the nearest folder's above it
+    /// ([`FolderViews::resolve`]; a use for the least-recently-used order). The new order is only
+    /// kept in memory until the next save: opening a folder alone doesn't write the file.
+    pub(crate) fn resolve(&mut self, path: &Path) -> Option<Resolved> {
+        self.views.resolve(path)
     }
 
     /// The remembered view for `path` without touching the order.
@@ -726,8 +747,7 @@ mod tests {
             column,
             ascending,
             then: [None; MAX_SORT_KEYS - 1],
-            widths: ColWidths::NONE,
-            columns: None,
+            picked: Picked::default(),
         }
     }
 
@@ -737,6 +757,7 @@ mod tests {
 
     /// Case, trailing separators, forward slashes, `.`/`..` and `\\?\` all reach the same folder.
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows folder names ignore case")]
     fn keys_ignore_case_and_trailing_separators() {
         let key = |p: &str| folder_key(Path::new(p));
         let want = key(r"C:\Users\Me\Photos");
@@ -760,6 +781,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows folder names ignore case")]
     fn records_and_looks_up_case_insensitively() {
         let mut views = FolderViews::default();
         assert_eq!(views.get(Path::new(r"C:\a")), None);
@@ -803,6 +825,7 @@ mod tests {
     /// The file lists folders most recent first, keeps the path as recorded, and comes back with
     /// the same order (so eviction after a restart still drops the right folder).
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows folder names ignore case")]
     fn file_round_trip_keeps_order_and_paths() {
         let tmp_dir = tempfile::tempdir().unwrap();
         let dir = tmp_dir.path().to_path_buf();
@@ -885,6 +908,7 @@ mod tests {
     /// A bad entry is skipped, a broken file is an error (logged by the caller), a BOM is fine,
     /// and a folder listed twice keeps its first (most recent) entry.
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows folder names ignore case")]
     fn tolerates_odd_files() {
         let path = Path::new("folder_views.json");
         let mut bytes = vec![0xEF, 0xBB, 0xBF];
@@ -964,117 +988,9 @@ mod tests {
         assert_eq!(back.get(Path::new(r"C:\pics")), Some(between));
     }
 
-    /// Column widths sized in a folder round-trip by column key; a folder without any writes no
-    /// `column_widths`, files from before them load with none, and a hand edit's unknown columns,
-    /// bad values and sizes out of range don't cost the folder.
-    #[test]
-    fn column_widths_round_trip_and_old_files_have_none() {
-        let mut sized = fv(ViewMode::Details, SortColumn::Name, true);
-        sized.widths.set(Col::Name, Some(gpui::px(420.)));
-        sized.widths.set(Col::Size, Some(gpui::px(96.4)));
-        assert_eq!(sized.widths.get(Col::Size), Some(gpui::px(96.)));
-        assert_eq!(sized.widths.get(Col::Type), None);
-        let mut views = FolderViews::default();
-        views.insert(Path::new(r"C:\sized"), sized);
-        views.insert(Path::new(r"C:\plain"), icons());
-        let text = serde_json::to_string(&views.to_file()).unwrap();
-        assert_eq!(text.matches("column_widths").count(), 1, "{text}");
-        assert!(
-            text.contains(r#""column_widths":{"name":420,"size":96}"#),
-            "{text}"
-        );
-        let path = Path::new("folder_views.json");
-        let mut back = FolderViews::from_folders(parse(text.as_bytes(), path).unwrap(), 9);
-        assert_eq!(back.get(Path::new(r"C:\sized")), Some(sized));
-        assert_eq!(back.get(Path::new(r"C:\plain")), Some(icons()));
-
-        let old = br#"{"version": 1, "folders": [
-            {"path": "C:\\old", "view": "details", "sort_by": "name"},
-            {"path": "C:\\odd", "view": "details", "sort_by": "name", "column_widths":
-                {"type": 130, "rating": 80, "size": "wide", "modified": -5, "attributes": 9000,
-                 "extension": 0}},
-            {"path": "C:\\junk", "view": "details", "sort_by": "name", "column_widths": 7}
-        ]}"#;
-        let mut views = FolderViews::from_folders(parse(old, path).unwrap(), 9);
-        assert_eq!(views.len(), 3);
-        assert!(views.get(Path::new(r"C:\old")).unwrap().widths.is_empty());
-        assert!(views.get(Path::new(r"C:\junk")).unwrap().widths.is_empty());
-        let odd = views.get(Path::new(r"C:\odd")).unwrap().widths;
-        assert_eq!(odd.get(Col::Type), Some(gpui::px(130.)));
-        assert_eq!(
-            odd.get(Col::Attributes),
-            Some(gpui::px(480.)),
-            "brought into range"
-        );
-        for col in [Col::Size, Col::Modified, Col::Extension, Col::Name] {
-            assert_eq!(odd.get(col), None, "{col:?}");
-        }
-    }
-
-    /// The columns picked in a folder round-trip by key; a folder on the shared columns writes no
-    /// `columns`, and odd entries (unknown or repeated columns, a list missing some, not an object)
-    /// don't cost the folder.
-    #[test]
-    fn column_layout_round_trips_and_old_files_have_none() {
-        let mut layout = ColLayout {
-            order: [
-                Col::Size,
-                Col::Modified,
-                Col::Created,
-                Col::Type,
-                Col::Extension,
-                Col::Attributes,
-                Col::LinkTarget,
-                Col::Dimensions,
-            ],
-            shown: 0,
-        };
-        layout.set_shown(Col::Size, true);
-        layout.set_shown(Col::Dimensions, true);
-        assert!(layout.shows(Col::Name));
-        assert!(layout.shows(Col::Dimensions));
-        assert!(!layout.shows(Col::Type));
-        let laid_out = FolderView {
-            columns: Some(layout),
-            ..fv(ViewMode::Details, SortColumn::Name, true)
-        };
-        let mut views = FolderViews::default();
-        views.insert(Path::new(r"C:\laid"), laid_out);
-        views.insert(Path::new(r"C:\plain"), icons());
-        let text = serde_json::to_string(&views.to_file()).unwrap();
-        assert_eq!(text.matches(r#""columns""#).count(), 1, "{text}");
-        assert!(
-            text.contains(r#""shown":["size","dimensions"]"#),
-            "in order: {text}"
-        );
-        let path = Path::new("folder_views.json");
-        let mut back = FolderViews::from_folders(parse(text.as_bytes(), path).unwrap(), 9);
-        assert_eq!(back.get(Path::new(r"C:\laid")), Some(laid_out));
-        assert_eq!(back.get(Path::new(r"C:\plain")), Some(icons()));
-
-        let odd = br#"{"version": 1, "folders": [
-            {"path": "C:\\old", "view": "details", "sort_by": "name"},
-            {"path": "C:\\odd", "view": "details", "sort_by": "name", "columns":
-                {"order": ["type", "rating", "type"], "shown": ["type", "name", "rating"]}},
-            {"path": "C:\\junk", "view": "details", "sort_by": "name", "columns": [1, 2]}
-        ]}"#;
-        let mut views = FolderViews::from_folders(parse(odd, path).unwrap(), 9);
-        assert_eq!(views.len(), 3);
-        assert_eq!(views.get(Path::new(r"C:\old")).unwrap().columns, None);
-        assert_eq!(views.get(Path::new(r"C:\junk")).unwrap().columns, None);
-        let odd = views.get(Path::new(r"C:\odd")).unwrap().columns.unwrap();
-        assert_eq!(
-            odd.order,
-            crate::prefs::parse_order(&["type".to_owned()]),
-            "read as Settings reads `column_order`"
-        );
-        for col in Col::MOVABLE {
-            assert_eq!(odd.shows(col), col == Col::Type, "{col:?}");
-        }
-    }
-
     /// Recorded before the file finished loading: kept, and newer than what was on disk.
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows folder names ignore case")]
     fn records_made_while_loading_win() {
         let mut loaded = FolderViews::default();
         loaded.insert(Path::new(r"C:\a"), icons());
@@ -1090,5 +1006,126 @@ mod tests {
             PathBuf::from(r"C:\A"),
             "most recent first"
         );
+    }
+
+    fn grouped_by(by: Option<SortColumn>) -> Grouping {
+        Grouping {
+            on: true,
+            by,
+            folders_own: false,
+        }
+    }
+
+    /// #905, #478: a folder never set takes the nearest remembered folder's view above it, and
+    /// each of folder order and columns from the nearest folder that set it. Not its grouping:
+    /// that is the folder's own, or else Settings' default.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn folders_take_what_the_nearest_folder_above_set() {
+        let mut views = FolderViews::default();
+        assert_eq!(views.resolve(Path::new(r"C:\a\b\c")), None);
+        let mut top = fv(ViewMode::Icons, SortColumn::Size, false);
+        top.picked.folders = Some(FolderOrder::Mixed);
+        top.picked.group = Some(grouped_by(None));
+        views.insert(Path::new(r"C:\a"), top);
+        let mut middle = fv(ViewMode::Details, SortColumn::Modified, false);
+        middle.picked.group = Some(grouped_by(Some(SortColumn::Type)));
+        views.insert(Path::new(r"C:\A\B"), middle);
+
+        let deep = views.resolve(Path::new(r"c:\a\b\c\d")).unwrap();
+        assert!(!deep.own);
+        assert_eq!(deep.view, middle, "the nearest remembered folder's view");
+        assert_eq!(deep.picked.group, None, "the grouping isn't passed down");
+        assert_eq!(
+            deep.picked.folders,
+            Some(FolderOrder::Mixed),
+            "from further up"
+        );
+        assert_eq!(deep.picked.columns, None, "nobody set them");
+
+        let own = views.resolve(Path::new(r"C:\a\b")).unwrap();
+        assert!(own.own);
+        assert_eq!(own.picked.folders, Some(FolderOrder::Mixed));
+        assert_eq!(
+            own.picked.group,
+            Some(grouped_by(Some(SortColumn::Type))),
+            "its own grouping"
+        );
+        // Elsewhere: nothing.
+        assert_eq!(views.resolve(Path::new(r"D:\a\b")), None);
+        assert_eq!(views.resolve(Path::new(r"C:\other")), None);
+    }
+
+    /// #478: a folder that has a view of its own but no grouping isn't grouped by the folder
+    /// above it either: its grouping is Settings' default.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_folder_without_a_grouping_does_not_take_the_one_above() {
+        let mut views = FolderViews::default();
+        let mut top = fv(ViewMode::Details, SortColumn::Name, true);
+        top.picked.group = Some(grouped_by(None));
+        views.insert(Path::new(r"C:\a"), top);
+        // Its own view and sort, nothing picked about grouping.
+        let child = fv(ViewMode::Icons, SortColumn::Size, false);
+        views.insert(Path::new(r"C:\a\b"), child);
+
+        let own = views.resolve(Path::new(r"C:\a\b")).unwrap();
+        assert!(own.own);
+        assert_eq!(own.picked.group, None);
+        let below = views.resolve(Path::new(r"C:\a\b\c")).unwrap();
+        assert_eq!(below.view, child, "the view is still inherited");
+        assert_eq!(below.picked.group, None);
+    }
+
+    /// Grouping, folder order and columns survive the file, are left out when not set, and one
+    /// that can't be read drops only itself.
+    #[test]
+    fn picked_settings_round_trip() {
+        use crate::prefs::{Col, FolderColumns};
+        let mut columns = FolderColumns::from_keys(&[], &[], &[]);
+        columns.set_shown(Col::Size, true);
+        columns.set_shown(Col::Dimensions, true);
+        columns.set_width(Col::Size, Some(gpui::px(140.)));
+        let mut set = fv(ViewMode::Details, SortColumn::Name, true);
+        set.picked = Picked {
+            group: Some(Grouping {
+                on: true,
+                by: Some(SortColumn::Modified),
+                folders_own: true,
+            }),
+            folders: Some(FolderOrder::AlwaysFirst),
+            columns: Some(columns),
+        };
+        let mut views = FolderViews::default();
+        views.insert(Path::new(r"C:\set"), set);
+        views.insert(Path::new(r"C:\plain"), icons());
+        let text = serde_json::to_string(&views.to_file()).unwrap();
+        assert_eq!(text.matches("\"group\"").count(), 1, "{text}");
+        assert!(text.contains(r#""folders":"always_first""#), "{text}");
+        let mut back =
+            FolderViews::from_folders(parse(text.as_bytes(), Path::new("x")).unwrap(), 9);
+        assert_eq!(back.get(Path::new(r"C:\set")), Some(set));
+        assert_eq!(back.get(Path::new(r"C:\plain")), Some(icons()));
+        let shown = back
+            .get(Path::new(r"C:\set"))
+            .and_then(|v| v.picked.columns)
+            .unwrap();
+        assert!(shown.shown(Col::Size) && shown.shown(Col::Dimensions));
+        assert!(!shown.shown(Col::Modified));
+        assert_eq!(shown.user_width(Col::Size), Some(gpui::px(140.)));
+
+        let odd = br#"{"folders": [{"path": "C:\\o", "view": "details", "sort_by": "name",
+            "group": {"on": true, "by": "hologram"}, "folders": "sideways",
+            "columns": {"shown": ["size", "nonsense"], "widths": {"size": 90}}}]}"#;
+        let mut views = FolderViews::from_folders(parse(odd, Path::new("x")).unwrap(), 9);
+        let view = views.get(Path::new(r"C:\o")).unwrap();
+        assert_eq!(
+            view.picked.group, None,
+            "an unknown column drops the grouping"
+        );
+        assert_eq!(view.picked.folders, None);
+        let columns = view.picked.columns.unwrap();
+        assert!(columns.shown(Col::Size) && !columns.shown(Col::Type));
+        assert_eq!(columns.order(), Col::MOVABLE, "no order: the default one");
     }
 }

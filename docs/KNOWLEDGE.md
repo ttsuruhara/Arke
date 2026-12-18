@@ -9,8 +9,8 @@
 `OpenProcess` が照会専用でしか成功しない場合、そのハンドルを
 [`RegisterWaitForSingleObject`](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-registerwaitforsingleobject)
 に渡すと、戻り値を検査する前に Windows が例外を送出することがある。
-`SYNCHRONIZE` を取得できた場合だけ登録し、照会専用ならプロセス ID の再利用を防ぐためにハンドルを保持する。
-この場合も `Judged` の一覧整理時に `GetExitCodeProcess` で終了を確認できる。
+本家 0.13.0 は同じ原因(#1410)を、登録の前に待ち時間 0 の `WaitForSingleObject` で試し、
+`WAIT_FAILED` なら登録しない形で直している。0.14.0 の取り込みでこのフォークの修正は本家の実装に置き換えた。
 
 ### ファイル選択の背景と共通のアクセント色
 

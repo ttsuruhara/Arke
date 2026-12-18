@@ -13,8 +13,8 @@ use rust_i18n::t;
 
 use super::exclude_box::exclude;
 use super::rows::{
-    card, card_min_h, choice, needs, row, row_desc, row_icon, row_text, set, sub_row_with, switch,
-    text_button,
+    card, card_min_h, choice, needs, row, row_control, row_desc, row_icon, row_text, set,
+    sub_row_with, switch, text_button, two_controls,
 };
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
@@ -331,6 +331,29 @@ pub(super) fn history(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyEleme
     search_history_card(p.s, cx)
 }
 
+/// "Remember folders": the path bar's list, the palette and the jump list (#977). A line of the
+/// history card, so each kind of history has its switch where the first one is.
+pub(super) fn remember_folders(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row_with(
+        t!("settings.remember_folders"),
+        Some(t!("settings.remember_folders_desc")),
+        switch("remember-folders", p.s.remember_folders, |st| {
+            st.remember_folders = !st.remember_folders;
+        }),
+    )
+}
+
+/// "Remember commands": the ones the palette lists first (#977).
+pub(super) fn remember_commands(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row_with(
+        t!("settings.remember_commands"),
+        Some(t!("settings.remember_commands_desc")),
+        switch("remember-commands", p.s.remember_commands, |st| {
+            st.remember_commands = !st.remember_commands;
+        }),
+    )
+}
+
 /// Rows of one group drawn as one, with the group's hairlines between them.
 fn lines(rows: Vec<AnyElement>) -> AnyElement {
     div()
@@ -370,15 +393,13 @@ fn search_history_card(s: &Settings, cx: &mut App) -> AnyElement {
         Icon::Sort,
         t!("settings.search_history"),
         Some(t!("settings.search_history_desc")),
-        div()
-            .flex()
-            .items_center()
-            .gap(theme::s_12())
-            .child(clear)
-            .child(switch("search-history", s.search_history, |st| {
+        two_controls(
+            clear,
+            theme::s_12(),
+            switch("search-history", s.search_history, |st| {
                 st.search_history = !st.search_history;
-            }))
-            .into_any_element(),
+            }),
+        ),
     )
 }
 
@@ -394,6 +415,14 @@ fn service_control(cx: &App) -> AnyElement {
                 g.service_busy,
             )
         });
+    // NixOS: the description says how to turn it on.
+    if crate::global_search::service_from_config() {
+        return div()
+            .text_size(theme::fs_12())
+            .text_color(theme::text_muted())
+            .child(t!("settings.service_by_config").to_string())
+            .into_any_element();
+    }
     if busy {
         return div()
             .text_size(theme::fs_12())
@@ -427,23 +456,24 @@ fn service_control(cx: &App) -> AnyElement {
             }
         },
     );
-    div()
-        .flex()
-        .gap(theme::s_8())
-        .child(update)
-        .child(toggle)
-        .into_any_element()
+    two_controls(update, theme::s_8(), toggle)
 }
 
-/// The service row's description: what it does, or that it's from another version of Arke.
+/// The service row's description: what it does, that it's from another version of Arke, or (on
+/// NixOS, until it's on) how the system's configuration turns it on.
 fn service_desc(cx: &App) -> Cow<'static, str> {
-    let outdated = crate::global_search::GlobalSearch::global(cx).and_then(|g| {
-        let g = g.read(cx);
-        (g.service_installed == Some(true))
-            .then(|| g.service_outdated.clone())
-            .flatten()
-    });
-    if outdated.is_some() {
+    let (installed, outdated) =
+        crate::global_search::GlobalSearch::global(cx).map_or_default(|g| {
+            let g = g.read(cx);
+            (
+                g.service_installed == Some(true),
+                g.service_outdated.is_some(),
+            )
+        });
+    let from_config = crate::global_search::service_from_config();
+    if from_config && !installed {
+        t!("settings.service_from_config")
+    } else if installed && outdated && !from_config {
         t!("settings.service_outdated")
     } else {
         t!("settings.service_desc")
@@ -680,7 +710,7 @@ fn network_row(
             row_text(title, state.map(|text| row_desc(Cow::Owned(text))))
                 .when(dimmed, |d| d.text_color(theme::text_muted())),
         )
-        .child(div().flex_none().child(button))
+        .child(row_control(button))
         .when(a11y, |d| d.child(crate::a11y::end_label_scope()))
         .into_any_element()
 }
@@ -698,6 +728,7 @@ mod tests {
     /// A folder inside an excluded one is left out, an excluded one stays with its way back, and
     /// the order (busiest first) is kept.
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn hot_entries_follow_the_exclusions() {
         let hot = vec![
             (p(r"C:\a\cache"), 900),

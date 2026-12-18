@@ -63,37 +63,10 @@ pub(super) const PDF_ZOOM_SIDE: f32 = 4096.;
 
 /// Long side of the high-res image for "actual size" (4096² × 4 ≈ 64 MB)
 pub(super) const ZOOM_SIDE: u32 = 4096;
-
 /// Zoom change per wheel notch
 pub(super) const ZOOM_STEP: f32 = 1.2;
 /// Largest zoom (relative to actual size)
 pub(super) const ZOOM_MAX: f32 = 16.;
-
-/// The picture at `path` up to [`ZOOM_SIDE`] on its long side, for zooming in. Background thread.
-fn full_image(
-    fs: &dyn arke_core::Fs,
-    shell: &dyn crate::shell::Shell,
-    path: &std::path::Path,
-) -> Option<Arc<RenderImage>> {
-    let ext = path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .map_or_default(str::to_ascii_lowercase);
-    // A picture Arke doesn't decode (AVIF): Windows makes a larger one, as it made the preview.
-    if arke_core::filetype::is_windows_image_extension(&ext) {
-        let picture = shell.video_thumbnail(path, ZOOM_SIDE).ok().flatten()?;
-        return crate::media::to_render_image(picture);
-    }
-    // A camera raw file shows the preview it carries (#333), as big as it is.
-    let photo = if arke_core::raw::is_raw_extension(&ext) {
-        arke_core::thumbs::raw_photo(fs, path, ZOOM_SIDE)
-    } else {
-        fs.read(path, arke_core::filetype::MAX_THUMBNAIL_SOURCE)
-            .ok()
-            .and_then(|bytes| arke_core::thumbs::decode_photo(&bytes, ZOOM_SIDE).ok())
-    };
-    photo.and_then(|photo| crate::media::to_render_image(photo.image))
-}
 
 /// Fit-to-window rect of the image within the image area (centered, aspect kept).
 pub(super) fn fit_rect(view: Bounds<Pixels>, width: u32, height: u32) -> Bounds<Pixels> {
@@ -288,7 +261,29 @@ impl PreviewPane {
             let shell = Arc::clone(&self.services.shell);
             let tx = self.events_tx.clone();
             spawn_thread("zoom-image", move || {
-                let image = full_image(fs.as_ref(), shell.as_ref(), &path);
+                let extension = path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .map_or_default(str::to_ascii_lowercase);
+                // A picture only Windows can decode (JPEG XL, and AVIF in this personal fork: the
+                // ones of these whose size is the file's, so the only ones that get here) is asked
+                // for at the zoom's size.
+                if arke_core::filetype::is_shell_image_extension(&extension) {
+                    let picture = shell.video_thumbnail(&path, ZOOM_SIDE).ok().flatten();
+                    let image = picture.and_then(crate::media::to_render_image);
+                    let _ = tx.send(AppEvent::ZoomImage { generation, image });
+                    return;
+                }
+                // A camera raw file shows the preview it carries (#333), as big as it is.
+                let raw = arke_core::raw::is_raw_extension(&extension);
+                let photo = if raw {
+                    arke_core::thumbs::raw_photo(fs.as_ref(), &path, ZOOM_SIDE)
+                } else {
+                    fs.read(&path, arke_core::filetype::MAX_THUMBNAIL_SOURCE)
+                        .ok()
+                        .and_then(|bytes| arke_core::thumbs::decode_photo(&bytes, ZOOM_SIDE).ok())
+                };
+                let image = photo.and_then(|photo| crate::media::to_render_image(photo.image));
                 let _ = tx.send(AppEvent::ZoomImage { generation, image });
             });
         }

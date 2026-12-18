@@ -10,7 +10,9 @@ use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions
 
 use crate::bench::Bench;
 use crate::explorer::Services;
-use crate::window_place::{default_window_size, later_window_bounds, restored_bounds};
+use crate::window_place::{
+    clear_of_open_windows, default_window_size, later_window_bounds, restored_bounds,
+};
 use crate::workspace::Workspace;
 use crate::{explorer, platform, session, settings, theme, update, workspace};
 
@@ -18,47 +20,88 @@ use crate::{explorer, platform, session, settings, theme, update, workspace};
 /// shows such a window later (`ShowWindowAsync(SW_MAXIMIZE)`), and maximizing always activates.
 pub(crate) const BEHIND_SETTLE: Duration = Duration::from_millis(250);
 
-/// Opens the other windows of the last session behind `front` (the window that took the one used
-/// last, or the window something was asked for in), each where it was, a turn apart: the request
-/// that started the session, a second `arke.exe` waiting for its answer (`instance.rs`), is
-/// answered once `front` is up. Then `front` comes forward again, ahead of any of them that
-/// Windows activated on showing it.
+/// Opens the windows of the last session (`windows`, the one used last first) beside `up`, the
+/// window open already, which took the one at `took`; `None`: it took none, it opened on a folder
+/// asked for in front of them all. Each opens where it was, in the order they had in the taskbar,
+/// so the taskbar keeps it (#1730), a turn apart: the request that started the session, a second
+/// `arke.exe` waiting for its answer (`instance.rs`), is answered once `up` is. Then they are
+/// stacked as they were, the one used last in front, ahead of any of them that Windows activated
+/// on showing it.
 pub(crate) fn open_session_windows(
     cx: &mut App,
     services: &Services,
     windows: Vec<settings::SessionWindow>,
-    front: gpui::AnyWindowHandle,
+    took: Option<usize>,
+    up: gpui::AnyWindowHandle,
 ) {
     let services = services.clone();
     cx.spawn(async move |cx| {
-        let mut behind = Vec::new();
-        // The one used last of these opens last, so after `front` it is the next in line.
-        for saved in windows.into_iter().rev() {
+        let order = settings::SessionWindow::taskbar_order(&windows);
+        // Each saved window's, by its place in `windows`.
+        let mut handles: Vec<Option<gpui::AnyWindowHandle>> = vec![None; windows.len()];
+        if let Some(ix) = took
+            && let Some(slot) = handles.get_mut(ix)
+        {
+            *slot = Some(up);
+        }
+        let mut windows: Vec<Option<settings::SessionWindow>> =
+            windows.into_iter().map(Some).collect();
+        for ix in order {
+            if took == Some(ix) {
+                continue;
+            }
+            let Some(saved) = windows[ix].take() else {
+                continue;
+            };
             next_turn().await;
             let opened = cx.update(|cx| {
                 let path = saved.first_folder().cloned()?;
                 let restored = saved.place.and_then(|p| restored_bounds(p, cx));
+                // Windows saved at the same place (opened on top of each other before) open
+                // stepped apart.
+                let bounds = restored.map(|r| clear_of_open_windows(r.bounds, cx));
                 let start = WindowStart {
                     path,
                     default: false,
                     session: Some(saved.session),
-                    bounds: restored.map(|r| r.bounds),
+                    bounds,
                     display: restored.and_then(|r| r.display),
                     focus: false,
+                    asked: AskedFolder::None,
                 };
                 open_workspace_window(cx, &services, start, None, Instant::now(), None)
             });
-            behind.extend(opened.map(gpui::AnyWindowHandle::from));
+            handles[ix] = opened.map(gpui::AnyWindowHandle::from);
         }
         cx.background_executor().timer(BEHIND_SETTLE).await;
         cx.update(|cx| {
+            // Front to back: a window asked for in front of them all, then the session's by use.
+            let stack: Vec<gpui::AnyWindowHandle> = took
+                .is_none()
+                .then_some(up)
+                .into_iter()
+                .chain(handles.into_iter().flatten())
+                .collect();
+            let Some(&front) = stack.first() else {
+                return;
+            };
             // Unless the user went on to another window meanwhile.
             let last = cx
                 .try_global::<workspace::LastActiveWindow>()
                 .and_then(|l| l.0);
-            if last.is_some_and(|l| l != front && !behind.contains(&l)) {
+            if last.is_some_and(|l| !stack.contains(&l)) {
                 return;
             }
+            session::restored(&stack, cx);
+            let stacked: Vec<_> = stack
+                .iter()
+                .filter_map(|h| {
+                    h.update(cx, |_, window, _| crate::shell::window_ref(window))
+                        .ok()
+                        .flatten()
+                })
+                .collect();
+            platform::sys::stack_windows(&stacked);
             if front
                 .update(cx, |_, window, _| window.activate_window())
                 .is_ok()
@@ -109,6 +152,13 @@ fn pick_tab_host<H: Copy + PartialEq>(windows: &[H], last: Option<H>) -> Option<
 /// Brings Arke's window to the front, even when another program owns the foreground (a window
 /// opened for a File Explorer window that was just replaced, or by a folder the shell handed over).
 pub(crate) fn bring_to_front(window: &gpui::Window, explorer_thread: Option<u32>) {
+    // Linux: GPUI raises its own windows, with the activation token the request came with
+    // (`platform::sys::apply_activation_token`): xdg-activation on Wayland, `_NET_ACTIVE_WINDOW`
+    // on X11, which also bring a minimized window back.
+    #[cfg(target_os = "linux")]
+    if !window.is_window_active() {
+        window.activate_window();
+    }
     if let Some(hwnd) = explorer::Explorer::owner_from(window) {
         platform::sys::bring_to_front(hwnd, explorer_thread.filter(|&t| t != 0));
     }
@@ -116,7 +166,7 @@ pub(crate) fn bring_to_front(window: &gpui::Window, explorer_thread: Option<u32>
 
 /// The user profile folder (string handling only).
 pub(crate) fn home_folder() -> PathBuf {
-    std::env::var_os("USERPROFILE").map_or_else(|| PathBuf::from("C:\\"), PathBuf::from)
+    crate::platform::paths::home()
 }
 
 pub(crate) fn open_explorer(
@@ -186,7 +236,7 @@ pub(crate) fn open_explorer_window(
     // touch locations that might block. No path given: if settings say "last location/last tabs",
     // open there (switching once settings finish loading).
     let first_window = cx.windows().is_empty();
-    let (last, mut sessions, pinned, place, remembered, single_window, loaded) = {
+    let (last, sessions, pinned, place, remembered, single_window, loaded) = {
         let store = settings::SettingsStore::global(cx).read(cx);
         let start = update::start_location(store.settings.start_location);
         let last =
@@ -212,8 +262,8 @@ pub(crate) fn open_explorer_window(
             && start != settings::StartLocation::LastSession)
             .then(|| store.settings.last_pinned_tabs())
             .filter(|s| !s.tabs.is_empty());
-        // Window position: the first window uses the last one; later windows are centered instead
-        // of stacking.
+        // Window position: the first window uses the last one; later windows go beside the one in
+        // use (`later_window_bounds`).
         let place = (first_window && bench.is_none())
             .then(|| store.settings.window.clone())
             .flatten();
@@ -241,16 +291,21 @@ pub(crate) fn open_explorer_window(
             Target::Folder(path) => path.clone(),
             Target::Home | Target::RecycleBin => home_folder(),
         };
-        let restored = place.and_then(|p| restored_bounds(p, cx));
+        let restored = place
+            .and_then(|p| restored_bounds(p, cx))
+            .or_else(|| later_window_bounds(first_window, remembered, cx));
         let start = WindowStart {
             path,
             default: false,
             session: None,
-            bounds: restored
-                .map(|r| r.bounds)
-                .or_else(|| later_window_bounds(first_window, remembered, cx)),
+            bounds: restored.map(|r| r.bounds),
             display: restored.and_then(|r| r.display),
             focus: true,
+            asked: match asked.target {
+                Target::Folder(_) if asked.select.is_empty() => AskedFolder::Plain,
+                Target::Folder(_) => AskedFolder::Selecting,
+                Target::Home | Target::RecycleBin => AskedFolder::None,
+            },
         };
         let wait_for_session = first_window && !loaded && bench.is_none();
         let handle = open_workspace_window(cx, services, start, bench, started_at, received)?;
@@ -266,27 +321,36 @@ pub(crate) fn open_explorer_window(
         });
         if !sessions.is_empty() {
             // Single window mode off: the session's windows open behind this one.
-            open_session_windows(cx, services, sessions, handle.into());
+            open_session_windows(cx, services, sessions, None, handle.into());
         }
         return Some(handle);
     }
-    // This window takes the one used last; the others open behind it once it is up.
-    let front = (!sessions.is_empty()).then(|| sessions.remove(0));
+    // This window takes the first in the taskbar, or the one used last when what was asked for
+    // opens as its tab and so has to be in front; the others open beside it once it is up.
+    let took = (!sessions.is_empty()).then(|| {
+        if as_tab.is_some() {
+            0
+        } else {
+            settings::SessionWindow::first_in_taskbar(&sessions)
+        }
+    });
+    let front = took.and_then(|ix| sessions.get(ix).cloned());
     let start_default = last.is_none() && front.is_none();
     let path = last
         .or_else(|| front.as_ref().and_then(|w| w.first_folder().cloned()))
         .unwrap_or_else(home_folder);
     let place = front.as_ref().and_then(|w| w.place.clone()).or(place);
-    let restored = place.and_then(|p| restored_bounds(p, cx));
+    let restored = place
+        .and_then(|p| restored_bounds(p, cx))
+        .or_else(|| later_window_bounds(first_window, remembered, cx));
     let start = WindowStart {
         path,
         default: start_default,
         session: front.map(|w| w.session),
-        bounds: restored
-            .map(|r| r.bounds)
-            .or_else(|| later_window_bounds(first_window, remembered, cx)),
+        bounds: restored.map(|r| r.bounds),
         display: restored.and_then(|r| r.display),
         focus: true,
+        asked: AskedFolder::None,
     };
     let handle = open_workspace_window(cx, services, start, bench, started_at, received)?;
     // The pinned tabs in front of the last folder (#1107); a start on Home gets them as it
@@ -301,8 +365,8 @@ pub(crate) fn open_explorer_window(
             workspace.open_external(asked.target, asked.select, window, cx);
         });
     }
-    if !sessions.is_empty() {
-        open_session_windows(cx, services, sessions, handle.into());
+    if sessions.len() > 1 {
+        open_session_windows(cx, services, sessions, took, handle.into());
     }
     Some(handle)
 }
@@ -328,6 +392,7 @@ pub(crate) fn open_moved_tab_window(
         bounds: Some(WindowBounds::Windowed(bounds)),
         display,
         focus: true,
+        asked: AskedFolder::None,
     };
     let handle = open_workspace_window(cx, services, start, None, Instant::now(), None)?;
     handle
@@ -349,6 +414,37 @@ struct WindowStart {
     display: Option<gpui::DisplayId>,
     /// Takes the foreground; the other windows of a restored session open behind.
     focus: bool,
+    /// Whether `path` is a folder asked for.
+    asked: AskedFolder,
+}
+
+/// Whether a new window opens on a folder asked for (`Workspace::mark_opened_on_folder`), which
+/// is listed while the window is made (`explorer/ahead.rs`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AskedFolder {
+    /// It isn't: where "New windows open to" says, a tab of the last session, Home.
+    None,
+    Plain,
+    /// With items to select in it. The list only knows where to scroll for them once it was laid
+    /// out, so it comes after the first frame.
+    Selecting,
+}
+
+/// What Arke's windows go by for the desktop (Wayland's `app_id`, X11's `WM_CLASS`): the id of its
+/// desktop entry on Linux, so the dock shows the entry's icon and name; `None` elsewhere.
+#[cfg_attr(
+    target_os = "linux",
+    expect(clippy::unnecessary_wraps, reason = "None on the other systems")
+)]
+pub(crate) fn window_app_id() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        Some(arke_platform::linux::desktop_entry::APP_ID.to_owned())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
 }
 
 fn open_workspace_window(
@@ -361,6 +457,10 @@ fn open_workspace_window(
 ) -> Option<gpui::WindowHandle<Workspace>> {
     // Opened from the tray or a hotkey, nothing has brought normal priority back yet.
     crate::resident::leave();
+    // A benchmark measures the pane's own listing.
+    if start.asked != AskedFolder::None && bench.is_none() {
+        explorer::ahead::begin(&start.path, services, cx);
+    }
     let services = services.clone();
     let window_bounds = start.bounds.unwrap_or_else(|| {
         WindowBounds::Windowed(Bounds::centered(None, default_window_size(cx), cx))
@@ -375,7 +475,9 @@ fn open_workspace_window(
                 appears_transparent: true,
                 ..Default::default()
             }),
+            window_decorations: Some(crate::chrome::DECORATIONS),
             focus: start.focus,
+            app_id: window_app_id(),
             display_id: start.display,
             window_min_size: Some(size(theme::scaled_px(720.), theme::scaled_px(480.))),
             // Windows 11: Mica shows through the frame (sidebar, top bar); the list is a layer on
@@ -406,6 +508,12 @@ fn open_workspace_window(
                 if let Some(received) = received {
                     workspace.time_from_request(received);
                 }
+                if start.asked != AskedFolder::None {
+                    workspace.mark_opened_on_folder();
+                }
+                if start.asked == AskedFolder::Plain {
+                    workspace.list_in_first_frame(cx);
+                }
                 workspace
             })
         },
@@ -414,6 +522,7 @@ fn open_workspace_window(
         Ok(handle) => Some(handle),
         Err(err) => {
             log::error!("cannot open window: {err:#}");
+            explorer::ahead::end(cx);
             None
         }
     }

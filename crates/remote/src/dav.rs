@@ -40,6 +40,9 @@ pub struct Request<'a> {
     pub headers: Vec<(&'static str, String)>,
     /// Body.
     pub body: Body<'a>,
+    /// Other servers the user allowed this location's requests to be redirected to
+    /// ([`crate::redirect::server_of`] form), followed without the sign-in (#381).
+    pub elsewhere: Vec<String>,
 }
 
 /// Progress callback: bytes moved so far in this request (sent or received); return `false`
@@ -180,8 +183,8 @@ pub fn parse_multistatus(xml: &str) -> RemoteResult<Vec<DavItem>> {
 const PROPFIND_BODY: &[u8] = br#"<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>"#;
 
-/// Whether `host` is this computer (Basic auth over http is allowed there).
-fn is_loopback(host: &str) -> bool {
+/// Whether `host` is this computer (a password sent unencrypted is allowed there).
+pub(crate) fn is_loopback(host: &str) -> bool {
     host == "localhost"
         || host
             .parse::<std::net::IpAddr>()
@@ -195,6 +198,8 @@ pub struct DavClient {
     transport: std::sync::Arc<dyn Transport>,
     /// The user allowed Basic sign-in over plain http for this location.
     allow_insecure: bool,
+    /// Other servers the user allowed redirects to ([`Request::elsewhere`]).
+    elsewhere: Vec<String>,
 }
 
 /// Writes at most `left` bytes and then reports "full" by returning a short write of 0, which
@@ -235,7 +240,16 @@ impl DavClient {
             password,
             transport,
             allow_insecure,
+            elsewhere: Vec::new(),
         }
+    }
+
+    /// Follows redirects to these other servers too, without the sign-in: the ones the user
+    /// allowed for this location ([`crate::redirect::server_of`] form, #381).
+    #[must_use]
+    pub fn following(mut self, servers: Vec<String>) -> Self {
+        self.elsewhere = servers;
+        self
     }
 
     fn headers(&self) -> RemoteResult<Vec<(&'static str, String)>> {
@@ -287,6 +301,7 @@ impl DavClient {
                 url,
                 headers,
                 body,
+                elsewhere: self.elsewhere.clone(),
             },
             out,
             progress,

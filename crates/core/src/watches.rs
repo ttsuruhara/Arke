@@ -308,6 +308,13 @@ pub fn hold<'a>(paths: impl IntoIterator<Item = &'a Path>) -> Hold<'static> {
     registry().hold(paths)
 }
 
+/// Whether a file operation is moving, renaming or deleting `path`, or a folder holding it, right
+/// now (a [`Hold`] on the process registry). What is inside changes on every step of it, so a
+/// folder size worked out meanwhile is out of date at once.
+pub fn held(path: &Path) -> bool {
+    registry().is_held(&crate::path::key(path))
+}
+
 /// [`Registry::forget`] on the process registry, for the drive holding `root`.
 pub fn forget_volume(root: &Path) {
     if let Some(v) = volume_key(root) {
@@ -316,8 +323,12 @@ pub fn forget_volume(root: &Path) {
 }
 
 /// Which volume a path is on: `E:` for drive letters (any case, `\\?\` too), `\\server\share`
-/// (lowercase) for network shares. `None` for relative paths.
+/// (lowercase) for network shares; the archive file's for a place in an archive. `None` for
+/// relative paths, servers and phones.
 pub fn volume_key(path: &Path) -> Option<String> {
+    if crate::archive_path::in_archive(path) {
+        return volume_key(crate::archive_path::ArchivePath::from_path(path)?.file());
+    }
     let Some(Component::Prefix(prefix)) = path.components().next() else {
         return None;
     };
@@ -377,6 +388,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows drive letters")]
     fn volume_keys_ignore_case_and_verbatim_prefixes() {
         assert_eq!(volume_key(Path::new(r"e:\photos")).as_deref(), Some("E:"));
         assert_eq!(
@@ -389,9 +401,20 @@ mod tests {
             Some(r"\\nas\share")
         );
         assert_eq!(volume_key(Path::new(r"relative\path")), None);
+        // An archive keeps the drive it is on in use.
+        assert_eq!(
+            volume_key(Path::new("archive://e:/docs/pack.zip!/a")).as_deref(),
+            Some("E:")
+        );
+        assert_eq!(
+            volume_key(Path::new("archive:////NAS/Share/pack.zip!")).as_deref(),
+            Some(r"\\nas\share")
+        );
+        assert_eq!(volume_key(Path::new("archive://pack.zip!")), None);
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows drive letters")]
     fn releasing_a_volume_closes_only_its_watches_and_rearming_reopens_them() {
         let registry = Registry::default();
         let usb = Arc::new(Counts::default());
@@ -426,6 +449,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows drive letters")]
     fn watches_started_while_released_wait_for_rearm() {
         let registry = Registry::default();
         let counts = Arc::new(Counts::default());
@@ -437,6 +461,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows drive letters")]
     fn a_removed_volume_is_not_reopened_and_dropped_watches_are_gone() {
         let registry = Registry::default();
         let counts = Arc::new(Counts::default());
@@ -497,6 +522,20 @@ mod tests {
         drop(registry.hold([Path::new(r"C:\Elsewhere")]));
         assert_eq!(registry.open_on("C:"), 5);
         assert_eq!(inside.rescans.load(Ordering::SeqCst), 3);
+    }
+
+    /// A folder an operation holds, and what is inside it, is held until the hold ends; one that
+    /// only starts with its name, or holds it, isn't.
+    #[cfg(windows)]
+    #[test]
+    fn what_an_operation_holds_is_held_until_it_ends() {
+        let hold = super::hold([Path::new(r"C:\Projects\FolderA")]);
+        assert!(held(Path::new(r"c:\projects\foldera")));
+        assert!(held(Path::new(r"C:\Projects\FolderA\dev\x")));
+        assert!(!held(Path::new(r"C:\Projects\FolderAB")));
+        assert!(!held(Path::new(r"C:\Projects")));
+        drop(hold);
+        assert!(!held(Path::new(r"C:\Projects\FolderA")));
     }
 
     /// A watch whose folder went away with the operation stays closed: its owner follows the

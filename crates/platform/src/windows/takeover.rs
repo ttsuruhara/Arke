@@ -46,7 +46,7 @@
 //! Left alone: File Explorer opened on purpose (a window at Home or This PC: the taskbar, Start or a
 //! bare `explorer.exe`), windows opened while Shift is held, windows of elevated processes, windows Arke
 //! itself asked Explorer for ("Show in File Explorer", see [`note_reveal`]), and every folder Arke
-//! cannot show (Control Panel, Network, phones, archives, search results, ...).
+//! cannot show (Control Panel, Network, phones, search results, ...).
 //!
 //! Everything runs on one dedicated STA thread with a message loop (COM and WinEvent events arrive
 //! through it). `ARKE_TAKEOVER_TEST_ROOT` restricts the takeover to folders inside that directory,
@@ -66,7 +66,8 @@ use windows::Wdk::System::Threading::{
     NtQueryInformationProcess, ProcessBasicInformation, ProcessCommandLineInformation,
 };
 use windows::Win32::Foundation::{
-    FILETIME, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, NTSTATUS, UNICODE_STRING, WPARAM,
+    FILETIME, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, NTSTATUS, UNICODE_STRING, WAIT_FAILED,
+    WPARAM,
 };
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY};
@@ -81,10 +82,10 @@ use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::Win32::System::SystemServices::{SFGAO_FILESYSTEM, SFGAO_STREAM};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThreadId, GetExitCodeProcess, GetProcessTimes, INFINITE,
-    OpenProcess, OpenProcessToken, PROCESS_ACCESS_RIGHTS, PROCESS_BASIC_INFORMATION,
-    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    OpenProcess, OpenProcessToken, PROCESS_BASIC_INFORMATION, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
     QueryFullProcessImageNameW, RegisterWaitForSingleObject, TerminateProcess, UnregisterWaitEx,
-    WT_EXECUTEONLYONCE,
+    WT_EXECUTEONLYONCE, WaitForSingleObject,
 };
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
@@ -144,11 +145,20 @@ pub fn handed_to_explorer(path: &Path) -> bool {
 /// Arke is about to open `path` in Explorer ("Show in File Explorer"); that window is not taken
 /// over.
 pub(crate) fn note_reveal(path: &Path, select: bool) {
-    // Servers never reach Explorer (the remote shell refuses them first); keep them out anyway.
-    if arke_core::remote::is_remote(path) {
+    // Servers and archives never reach Explorer (the remote shell refuses them first); keep them
+    // out anyway.
+    if arke_core::site::off_disk(path) {
         return;
     }
     BYPASS.lock().add(path, select, Instant::now());
+}
+
+/// The user opens the archive `path` with a program picked in Arke, which may be File Explorer:
+/// its window on the archive isn't taken back.
+pub fn note_archive_opened(path: &Path) {
+    if let Some(place) = arke_core::archive_path::ArchivePath::new(path, "") {
+        BYPASS.lock().add(&place.to_path(), false, Instant::now());
+    }
 }
 
 /// The running watcher; dropping it (or [`Watcher::stop`]) ends the thread.
@@ -285,6 +295,8 @@ enum Stage {
     /// Arke was asked to open it; waiting for the answer.
     Opening {
         reply: flume::Receiver<bool>,
+        /// The request's [`OpenRequest::explorer_kept`]: set when the wait is given up.
+        kept: Arc<AtomicBool>,
         since: Instant,
         shown: Duration,
         selected: usize,
@@ -294,6 +306,9 @@ enum Stage {
 struct Watch {
     windows: IShellWindows,
     seen: HashSet<isize>,
+    /// How many tabs the Explorer windows had at the last scan: more without a new window means a
+    /// tab opened in a window already open, which is never taken over, only logged (#1336).
+    tabs: usize,
     candidates: Vec<Candidate>,
     tx: flume::Sender<OpenRequest>,
     test_root: Option<PathBuf>,
@@ -333,6 +348,7 @@ fn run(tx: &flume::Sender<OpenRequest>, thread_id: &AtomicU32, stopped: &AtomicB
     let mut watch = Watch {
         windows: windows.clone(),
         seen: HashSet::new(),
+        tabs: 0,
         candidates: Vec::new(),
         tx: tx.clone(),
         test_root,
@@ -465,9 +481,20 @@ fn class_name(hwnd: HWND) -> String {
 /// next to a normal Arke), or one that can't be inspected: not ours to touch. With UAC turned off
 /// every program, Arke included, runs at the same high level, and those windows are Arke's (#343).
 fn above_us(hwnd: HWND) -> bool {
+    let (theirs, ours) = levels(window_pid(hwnd));
+    leaves_to_explorer(theirs, ours)
+}
+
+/// The process that owns `hwnd`; 0 for a window that is gone.
+fn window_pid(hwnd: HWND) -> u32 {
     let mut pid = 0u32;
     // SAFETY: valid out pointer.
     unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
+    pid
+}
+
+/// The integrity levels of process `pid` and of Arke, `None` where one can't be read.
+fn levels(pid: u32) -> (Option<u32>, Option<u32>) {
     // SAFETY: opens a query-only handle, closed by the Owned below.
     let theirs = match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
         Ok(process) => {
@@ -479,7 +506,41 @@ fn above_us(hwnd: HWND) -> bool {
     };
     // SAFETY: the pseudo handle of this process needs no closing.
     let ours = integrity_level(unsafe { windows::Win32::System::Threading::GetCurrentProcess() });
-    leaves_to_explorer(theirs, ours)
+    (theirs, ours)
+}
+
+/// The program in use before `opened` came up, for the log line of a Win+E that went to File
+/// Explorer (`e_hook::refresh`): whether it runs above Arke's level, where Windows passes none of
+/// its keys to Arke's hook, and then its file name, so a report says which program it was
+/// (#1410). Only then: the programs in use at Arke's level are nobody else's business.
+fn describe_used_before(opened: HWND) -> String {
+    let Some(window) = used_before(opened) else {
+        return used_before_text(None, None);
+    };
+    let pid = window_pid(window);
+    let (theirs, ours) = levels(pid);
+    let exe = if leaves_to_explorer(theirs, ours) {
+        super::inuse::exe_name(pid)
+    } else {
+        None
+    };
+    used_before_text(Some((theirs, ours)), exe.as_deref())
+}
+
+/// The words of [`describe_used_before`]: `found` are the program's and Arke's integrity levels
+/// (`None` when no program was found), `exe` its file name.
+fn used_before_text(found: Option<(Option<u32>, Option<u32>)>, exe: Option<&str>) -> String {
+    let named = exe.map_or_else(String::new, |exe| format!(" ({exe})"));
+    match found {
+        None => "no program in use before found".to_owned(),
+        Some((theirs, ours)) if !leaves_to_explorer(theirs, ours) => {
+            "program in use before not above Arke's level".to_owned()
+        }
+        Some((Some(_), Some(_))) => format!("program in use before{named} above Arke's level"),
+        Some(_) => {
+            format!("program in use before{named} of a level Arke can't read, counted as above")
+        }
+    }
 }
 
 /// The window in use before `opened` came up: the foreground window while `opened` isn't it yet,
@@ -658,7 +719,9 @@ fn read_selection(browser: &IWebBrowser2) -> Vec<String> {
 impl Watch {
     /// Notes every Explorer window that already exists, so only later ones are taken over.
     fn seed(&mut self) {
-        for (hwnd, _) in self.list() {
+        let listed = self.list();
+        self.tabs = listed.len();
+        for (hwnd, _) in listed {
             self.seen.insert(hwnd);
         }
     }
@@ -712,7 +775,9 @@ impl Watch {
             .retain(|&h| unsafe { IsWindow(Some(HWND(h as *mut _))) }.as_bool());
         let now = Instant::now();
         let mut found = false;
-        for (hwnd, browser) in self.list() {
+        let listed = self.list();
+        let tabs = listed.len();
+        for (hwnd, browser) in listed {
             if self.seen.insert(hwnd) {
                 found = true;
                 log::info!("takeover: new Explorer window {hwnd:x}");
@@ -725,6 +790,13 @@ impl Watch {
                 });
             }
         }
+        if !found && tabs > self.tabs {
+            log::info!(
+                "takeover: {} new tab(s) in Explorer windows already open, left alone",
+                tabs - self.tabs
+            );
+        }
+        self.tabs = tabs;
         self.step();
         Ok(found)
     }
@@ -743,6 +815,11 @@ impl Watch {
         let hwnd = HWND(c.hwnd as *mut _);
         // SAFETY: IsWindow only inspects the handle.
         if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
+            // Only noted: a window that goes while hidden (File Explorer moved its folder into a
+            // window already open, say) is what tells such a case apart in a log (#1336).
+            if !matches!(c.stage, Stage::Looking) {
+                log::info!("takeover: window {:x} went away while hidden", c.hwnd);
+            }
             return true;
         }
         let now = Instant::now();
@@ -753,13 +830,15 @@ impl Watch {
                 let located = read_location(&c.browser)
                     .map(|(parsing, attrs, _)| (parsing, attrs, Some(now)))
                     .or_else(|| {
-                        navigation_path(&c.browser).map(|path| {
-                            let attrs = ShellAttrs {
-                                filesystem: true,
-                                stream: false,
-                            };
-                            (path, attrs, None)
-                        })
+                        // Through an archive the URL can't tell a folder from a file: that waits
+                        // for the view.
+                        let path = navigation_path(&c.browser)
+                            .filter(|path| !takeover::may_be_in_archive(path))?;
+                        let attrs = ShellAttrs {
+                            filesystem: true,
+                            stream: false,
+                        };
+                        Some((path, attrs, None))
                     });
                 let Some((parsing, attrs, view_ready)) = located else {
                     let gave_up = now.duration_since(c.first_seen) > VIEW_TIMEOUT;
@@ -824,6 +903,7 @@ impl Watch {
                 };
                 let selected = select.len();
                 let (reply, answer) = flume::bounded(1);
+                let kept = Arc::new(AtomicBool::new(false));
                 // SAFETY: only reads the window's thread id.
                 let explorer_thread = unsafe { GetWindowThreadProcessId(hwnd, None) };
                 let request = OpenRequest {
@@ -833,6 +913,7 @@ impl Watch {
                     early: false,
                     unchecked: false,
                     reply,
+                    explorer_kept: Arc::clone(&kept),
                 };
                 if self.tx.send(request).is_err() {
                     // Arke is shutting down.
@@ -842,6 +923,7 @@ impl Watch {
                 }
                 c.stage = Stage::Opening {
                     reply: answer,
+                    kept,
                     since: now,
                     shown: *hidden_after,
                     selected,
@@ -850,6 +932,7 @@ impl Watch {
             }
             Stage::Opening {
                 reply,
+                kept,
                 since,
                 shown,
                 selected,
@@ -878,6 +961,14 @@ impl Watch {
                 }
                 Err(flume::TryRecvError::Empty) => {
                     if now.duration_since(*since) > OPEN_TIMEOUT {
+                        // Before the window shows: Arke, answering late, then leaves the folder to
+                        // it instead of showing it as well (#1336).
+                        kept.store(true, Ordering::SeqCst);
+                        log::warn!(
+                            "takeover: no answer from Arke within {} ms, showing Explorer's \
+                             window again",
+                            OPEN_TIMEOUT.as_millis()
+                        );
                         // SAFETY: asynchronous post to a window handle.
                         let _ = unsafe { ShowWindowAsync(hwnd, SW_SHOWNA) };
                         return true;
@@ -904,8 +995,8 @@ impl Watch {
             log::info!("takeover: File Explorer opened at {parsing}, leaving it");
             // Where Windows sends Win+E straight to File Explorer, this is what a Win+E looks like
             // when Windows removed the Win+E hook: the hook (if one runs) installs itself again,
-            // so the next Win+E opens Arke (#34).
-            super::e_hook::refresh(|| used_before(hwnd).is_some_and(above_us));
+            // so the next Win+E opens Arke (#34). With no hook running, it logs why none runs.
+            super::e_hook::refresh(|| describe_used_before(hwnd));
             return None;
         }
         if !takeover::allowed_by_test_root(&target, self.test_root.as_deref()) {
@@ -1023,29 +1114,15 @@ impl Drop for EarlyHook {
 }
 
 /// A process handle, closed on drop.
-struct Process {
-    handle: Owned<HANDLE>,
-    can_wait: bool,
-}
-
-impl Process {
-    fn open(pid: u32, access: PROCESS_ACCESS_RIGHTS) -> Option<Self> {
-        // SAFETY: OpenProcess returns a new handle on success.
-        let handle = unsafe { OpenProcess(access, false, pid) }.ok()?;
-        Some(Self {
-            // SAFETY: we own this handle; Owned closes it once.
-            handle: unsafe { Owned::new(handle) },
-            can_wait: access.contains(PROCESS_SYNCHRONIZE),
-        })
-    }
-}
+struct Process(Owned<HANDLE>);
 
 /// What is kept for a judged process. Fields drop in order: the wait is unregistered before the
 /// handle it waits on closes.
 struct Kept {
     /// Reported by `wait` when the process ends.
     serial: u32,
-    /// Without a wait, [`takeover::Judged`] checks for exit when it reaches its bound.
+    /// `None` when it couldn't be registered (no `SYNCHRONIZE` access): the entry then goes when
+    /// [`takeover::Judged`] reaches its bound.
     _wait: Option<ExitWait>,
     /// Keeps the id from going to another process while noted. `None`: it couldn't be opened, so
     /// it can't be ended either; dropped when the list reaches its bound.
@@ -1069,26 +1146,40 @@ impl Drop for ExitWait {
 /// Opens a process to keep while it is noted: with `SYNCHRONIZE` so its end can be waited for,
 /// else query-only.
 fn open_kept(pid: u32) -> Option<Process> {
-    Process::open(pid, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE)
-        .or_else(|| Process::open(pid, PROCESS_QUERY_LIMITED_INFORMATION))
+    // SAFETY: OpenProcess only returns a handle, closed when its `Process` drops.
+    unsafe {
+        OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+            false,
+            pid,
+        )
+    }
+    // SAFETY: as above.
+    .or_else(|_| unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) })
+    .ok()
+    // SAFETY: OpenProcess just opened this handle for us; Owned closes it once.
+    .map(|handle| Process(unsafe { Owned::new(handle) }))
 }
 
-/// Posts [`WM_PROCESS_EXITED`] with `serial` to `thread` once when `process` ends, if waitable.
-fn watch_exit(process: &Process, thread: u32, serial: u32) -> Option<ExitWait> {
-    // A query-only handle can raise STATUS_THREADPOOL_HANDLE_EXCEPTION inside the call,
-    // before RegisterWaitForSingleObject can return an error.
-    if !process.can_wait {
-        return None;
-    }
+/// Registers a wait on `handle` that posts [`WM_PROCESS_EXITED`] with `serial` to `thread` once,
+/// when it is signaled (a process: when it ends). `None` for one that can't be waited for.
+fn watch_exit(handle: &Process, thread: u32, serial: u32) -> Option<ExitWait> {
     // The thread and the serial travel as the context value; nothing is allocated or shared.
     let context = usize::try_from((u64::from(thread) << 32) | u64::from(serial)).ok()?;
+    // Tried first: the thread pool doesn't refuse a handle that can't be waited for, it raises
+    // 0xC000070A, which ended Arke (#1410). Asking for `SYNCHRONIZE` doesn't settle it either:
+    // security software may take it out of a handle that opened fine.
+    // SAFETY: an open handle and no waiting; a process that can't be waited for gives WAIT_FAILED.
+    if unsafe { WaitForSingleObject(*handle.0, 0) } == WAIT_FAILED {
+        return None;
+    }
     let mut wait = HANDLE::default();
-    // SAFETY: `wait` is a valid out pointer; the waitable handle stays open until unregistered
+    // SAFETY: `wait` is a valid out pointer; `handle` stays open until the wait is unregistered
     // (`Kept` drops the wait first). The callback only reads the context value and posts.
     unsafe {
         RegisterWaitForSingleObject(
             &raw mut wait,
-            *process.handle,
+            *handle.0,
             Some(on_process_exited),
             Some(std::ptr::without_provenance(context)),
             INFINITE,
@@ -1329,7 +1420,7 @@ impl Early {
         // SAFETY: `buf` is writable for `len` characters; the handle has query access.
         let named = unsafe {
             QueryFullProcessImageNameW(
-                *process.handle,
+                *process.0,
                 PROCESS_NAME_WIN32,
                 PWSTR(buf.as_mut_ptr()),
                 &raw mut len,
@@ -1357,7 +1448,7 @@ impl Early {
             log::info!("takeover: early: Shift held, leaving explorer.exe {args}");
             return None;
         }
-        if leaves_to_explorer(integrity_level(*process.handle), self.ours) {
+        if leaves_to_explorer(integrity_level(*process.0), self.ours) {
             log::info!("takeover: early: launcher above Arke's integrity level, leaving it");
             return None;
         }
@@ -1402,14 +1493,17 @@ impl Early {
         select: Vec<String>,
     ) -> bool {
         let takeover::Launched { target, unchecked } = launched;
-        let Some(killer) = Process::open(pid, PROCESS_TERMINATE) else {
+        // SAFETY: a terminate-only handle, closed when it drops.
+        let Ok(handle) = (unsafe { OpenProcess(PROCESS_TERMINATE, false, pid) }) else {
             log::info!("takeover: early: cannot end File Explorer's launcher for {target:?}");
             return false;
         };
+        // SAFETY: OpenProcess just opened this handle for us; Owned closes it once.
+        let killer = Process(unsafe { Owned::new(handle) });
         // SAFETY: ends `explorer.exe <folder>`, the launcher looked at above (the caller's handle
         // keeps its id from being reused); the shell and every other File Explorer process are left
         // alone. Exit code 1 is what File Explorer's launcher returns on its own, too.
-        if let Err(err) = unsafe { TerminateProcess(*killer.handle, 1) } {
+        if let Err(err) = unsafe { TerminateProcess(*killer.0, 1) } {
             log::debug!("takeover: early: launcher gone ({err}), leaving it to the watcher");
             return false;
         }
@@ -1436,6 +1530,8 @@ impl Early {
             early: true,
             unchecked,
             reply,
+            // Never set: no window of File Explorer's waits for the answer.
+            explorer_kept: Arc::default(),
         };
         // Arke shutting down drops the request; `poll` then sees no answer and gives the folder
         // back to File Explorer.
@@ -1817,7 +1913,7 @@ fn parent_pid(process: &Process) -> Option<u32> {
     // SAFETY: `info` is writable for its size; the handle has query access.
     let status = unsafe {
         NtQueryInformationProcess(
-            *process.handle,
+            *process.0,
             ProcessBasicInformation,
             (&raw mut info).cast(),
             size_of::<PROCESS_BASIC_INFORMATION>() as u32,
@@ -1840,7 +1936,7 @@ fn command_line(process: &Process) -> Option<String> {
         // SAFETY: `buf` is writable for `bytes` bytes; the handle has query access.
         let status = unsafe {
             NtQueryInformationProcess(
-                *process.handle,
+                *process.0,
                 ProcessCommandLineInformation,
                 buf.as_mut_ptr().cast(),
                 bytes,
@@ -1886,7 +1982,7 @@ fn process_created(process: &Process) -> Option<u64> {
     // SAFETY: the out pointers are valid; the handle has query access.
     unsafe {
         GetProcessTimes(
-            *process.handle,
+            *process.0,
             &raw mut created,
             &raw mut exited,
             &raw mut kernel,
@@ -1906,7 +2002,7 @@ fn ticks(t: FILETIME) -> u64 {
 fn exited(process: &Process) -> bool {
     let mut code = 0u32;
     // SAFETY: valid out pointer; the handle has query access.
-    let read = unsafe { GetExitCodeProcess(*process.handle, &raw mut code) };
+    let read = unsafe { GetExitCodeProcess(*process.0, &raw mut code) };
     // A process that ended with exit code 259 counts as running: kept a little longer, harmless.
     read.is_err() || code != STILL_ACTIVE
 }
@@ -2114,8 +2210,12 @@ mod tests {
 
     /// A handle to Arke's own process, which stands in for one the hook saw.
     fn own_process() -> Process {
-        Process::open(std::process::id(), PROCESS_QUERY_LIMITED_INFORMATION)
-            .expect("this process can be opened")
+        // SAFETY: a query-only handle to this process, closed when it drops.
+        let handle =
+            unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, std::process::id()) };
+        let handle = handle.expect("this process can be opened");
+        // SAFETY: OpenProcess just opened this handle for us; Owned closes it once.
+        Process(unsafe { Owned::new(handle) })
     }
 
     #[test]
@@ -2257,54 +2357,13 @@ mod tests {
         assert!(!exited(&process), "it runs");
     }
 
-    /// The fallback handle can keep a pid alive, but registering a wait on it can crash Arke.
-    #[test]
-    fn a_query_only_process_is_kept_without_an_exit_wait() {
-        let (mut early, _rx) = early();
-        let me = std::process::id();
-        let process = own_process();
-        assert!(watch_exit(&process, early.thread, 0).is_none());
-        early.note(me, None, Some(process));
-        for pid in 0..takeover::JUDGED_BOUND as u32 {
-            early.note(0x7FFF_0001 + 2 * pid, None, None);
-        }
-        assert!(
-            early.judged.contains(me),
-            "the live process survives pruning"
-        );
-    }
-
-    /// Without a wait, an ended process goes when the list reaches its bound: the query-only handle
-    /// still reads its exit code.
-    #[test]
-    fn an_ended_query_only_process_goes_at_the_bound() {
-        let (mut early, _rx) = early();
-        let mut child = std::process::Command::new("cmd.exe")
-            .args(["/d", "/c", "exit 0"])
-            .spawn()
-            .expect("cmd.exe starts");
-        let pid = child.id();
-        // Opened before the wait: the child's own handle keeps it openable even once it ends.
-        let process = Process::open(pid, PROCESS_QUERY_LIMITED_INFORMATION)
-            .expect("the child can be opened query-only");
-        assert!(child.wait().expect("the child ends").success());
-        assert!(exited(&process), "it ended");
-        early.note(pid, None, Some(process));
-        for n in 0..takeover::JUDGED_BOUND as u32 {
-            early.note(0x7FFF_0001 + 2 * n, None, None);
-        }
-        assert!(!early.judged.contains(pid), "the ended process was pruned");
-    }
-
     /// A process is removed when its end is reported, by its own entry's serial: a report for an
     /// entry that is gone already removes nothing.
     #[test]
     fn an_ended_process_goes_when_its_report_comes() {
         let (mut early, _rx) = early();
         let me = std::process::id();
-        let process = open_kept(me).expect("can open this process with SYNCHRONIZE");
-        assert!(watch_exit(&process, early.thread, 0).is_some());
-        early.note(me, None, Some(process));
+        early.note(me, None, open_kept(me));
         let serial = early.next_serial.wrapping_sub(1);
         let other = 0x7FFF_0001;
         early.note(other, None, None);
@@ -2338,16 +2397,13 @@ mod tests {
         // SAFETY: an unnamed manual-reset event, closed when `event` drops.
         let event = unsafe { CreateEventW(None, true, false, PCWSTR::null()) };
         let event = event.expect("an event");
-        let event = Process {
-            // SAFETY: CreateEventW just made this handle for us; Owned closes it once.
-            handle: unsafe { Owned::new(event) },
-            can_wait: true,
-        };
+        // SAFETY: CreateEventW just made this handle for us; Owned closes it once.
+        let event = Process(unsafe { Owned::new(event) });
         // SAFETY: plain Win32 call.
         let thread = unsafe { GetCurrentThreadId() };
         let wait = watch_exit(&event, thread, 7).expect("the wait is registered");
         // SAFETY: `event` is a valid event handle.
-        assert!(unsafe { SetEvent(*event.handle) }.is_ok());
+        assert!(unsafe { SetEvent(*event.0) }.is_ok());
         let deadline = Instant::now() + Duration::from_secs(10);
         let serial = loop {
             // SAFETY: valid out pointer; takes only the exit report.
@@ -2372,6 +2428,17 @@ mod tests {
         drop(event);
     }
 
+    /// #1410: a program that lets Arke look but not wait is noted without a wait. Asking the thread
+    /// pool to wait on such a handle ended Arke (`0xC000070A`), and with it "open folders in Arke"
+    /// and Win+E.
+    #[test]
+    fn a_process_that_cannot_be_waited_for_is_noted_without_a_wait() {
+        assert!(watch_exit(&own_process(), 0, 7).is_none());
+        // Arke may wait for itself: that handle is made for it.
+        let waitable = open_kept(std::process::id()).expect("this process can be opened");
+        assert!(watch_exit(&waitable, 0, 7).is_some());
+    }
+
     /// On a thread without the early path (or with it off) nothing is awaited.
     #[test]
     fn without_the_early_path_nothing_is_awaited() {
@@ -2391,5 +2458,32 @@ mod tests {
         let ours =
             integrity_level(unsafe { windows::Win32::System::Threading::GetCurrentProcess() });
         assert!(ours.is_some_and(|level| level >= 0x1000), "{ours:?}");
+    }
+
+    /// #1410: the log line of a Win+E that went to File Explorer names the program in front only
+    /// when it is above Arke's level, where Arke's hook gets none of its keys.
+    #[test]
+    fn the_program_before_is_named_only_above_arkes_level() {
+        let (medium, high) = (Some(0x2000), Some(0x3000));
+        assert_eq!(
+            used_before_text(Some((high, medium)), Some("Tool.exe")),
+            "program in use before (Tool.exe) above Arke's level"
+        );
+        assert_eq!(
+            used_before_text(Some((medium, medium)), None),
+            "program in use before not above Arke's level"
+        );
+        assert_eq!(
+            used_before_text(Some((None, medium)), Some("Tool.exe")),
+            "program in use before (Tool.exe) of a level Arke can't read, counted as above"
+        );
+        assert_eq!(
+            used_before_text(Some((None, medium)), None),
+            "program in use before of a level Arke can't read, counted as above"
+        );
+        assert_eq!(
+            used_before_text(None, None),
+            "no program in use before found"
+        );
     }
 }

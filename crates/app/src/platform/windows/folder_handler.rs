@@ -360,10 +360,19 @@ pub(crate) fn describe() -> Vec<String> {
         return Vec::new();
     };
     let mut lines = folder_handler::describe(&super::registry::UserRegistry, &exe);
-    // Where this is on, Win+E skips the registration and Arke takes it with a hook (#34).
+    // `Directory` and `Drive` are asked before `Folder`: a command there that names a missing exe
+    // makes "Open" fail with "application not found" (#1646).
+    lines.extend(folder_handler::describe_open_commands(
+        &super::registry::UserRegistry,
+        &super::registry::MachineRegistry,
+        &|path| std::path::Path::new(&super::expand_env(path)).exists(),
+    ));
+    // Where this is on, Win+E skips the registration and Arke takes it with a hook (#34); what
+    // the check read, for a PC where Win+E skips it without the sign (#1384).
     lines.push(format!(
-        "- Windows sends Win+E straight to File Explorer: {}",
-        super::e_hook::direct_launch_active()
+        "- Windows sends Win+E straight to File Explorer: {} ({})",
+        super::e_hook::direct_launch_active(),
+        super::e_hook::direct_launch_details()
     ));
     lines
 }

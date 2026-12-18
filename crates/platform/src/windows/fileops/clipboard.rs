@@ -28,7 +28,7 @@ use crate::types::{ClipboardData, ClipboardFiles};
 use crate::windows::long_path;
 
 /// CF_HDROP payload: a DROPFILES header plus a double-NUL-terminated list of wide paths.
-pub(crate) fn hdrop_bytes(paths: &[PathBuf]) -> Vec<u8> {
+pub fn hdrop_bytes(paths: &[PathBuf]) -> Vec<u8> {
     let header = DROPFILES {
         pFiles: size_of::<DROPFILES>() as u32,
         pt: POINT::default(),
@@ -348,6 +348,11 @@ pub fn set_clipboard_text(text: &str) -> Result<(), PlatformError> {
 pub fn clipboard_files() -> Result<Option<(ClipboardFiles, u32)>, PlatformError> {
     // SAFETY: only queries the sequence number; the clipboard isn't opened.
     let seq = unsafe { GetClipboardSequenceNumber() };
+    // Files Arke put there itself are known without opening it, which another program may hold
+    // for a long while ([`lazy_clipboard::own_files`]).
+    if let Some(files) = lazy_clipboard::own_files() {
+        return Ok(Some((files, seq)));
+    }
     // SAFETY: only queries the format; the clipboard isn't opened.
     let available = unsafe { IsClipboardFormatAvailable(u32::from(CF_HDROP.0)) }.is_ok();
     if !available {

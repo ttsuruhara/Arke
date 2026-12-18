@@ -377,7 +377,8 @@ fn details(cx: &mut TestAppContext) -> (Entity<Explorer>, &mut VisualTestContext
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     cx.simulate_resize(gpui::size(px(1600.), px(800.)));
     cx.update(|_, cx| {
-        // Sized for every folder, saved to settings (not the per-folder memory)
+        // The app-wide widths: with folder views remembered, a drag sizes the folder's own
+        // column instead (#732, `tests/folder_views.rs`).
         SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(|st| st.remember_folder_views = false, cx);
         });

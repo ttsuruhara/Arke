@@ -1,11 +1,11 @@
 ---
-default: minor
+default: patch
 ---
 
-AVIF pictures show a thumbnail, a preview with their size and a Quick Look picture that stays sharp when zoomed in, made by Windows when Microsoft's AV1 Video Extension is installed; without it they keep their icon
+AVIF pictures show their own size in the preview, the Dimensions column and Quick Look, which zooms them to that size and keeps them sharp, as JPEG XL pictures do
 
 <!-- zh-TW -->
-AVIF 圖片會顯示縮圖、附尺寸的預覽，以及放大後依然清晰的 Quick Look 畫面，由 Windows 製作，需要安裝 Microsoft 的 AV1 Video Extension；未安裝時則維持原本的圖示
+AVIF 圖片會在預覽、「尺寸」欄與 Quick Look 中顯示其實際尺寸，Quick Look 會依此尺寸放大並保持清晰，與 JPEG XL 圖片相同
 
 <!-- zh-CN -->
-AVIF 图片会显示缩略图、附尺寸的预览，以及放大后依然清晰的 Quick Look 画面，由 Windows 生成，需要安装 Microsoft 的 AV1 Video Extension；未安装时则保持原来的图标
+AVIF 图片会在预览、“尺寸”列和 Quick Look 中显示其实际尺寸，Quick Look 会按此尺寸放大并保持清晰，与 JPEG XL 图片相同
