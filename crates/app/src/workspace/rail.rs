@@ -137,8 +137,6 @@ fn icon(icon: Icon, selected: bool) -> AnyElement {
         .into_any_element()
 }
 
-/// A thin line between groups of buttons.
-
 /// A pinned folder's icon on the rail, in `color`, and the glyph it is named by for the tests
 /// (`None`: a picture): the folder's own picture, an icon chosen for it in Arke (personal fork),
 /// its place's glyph, or a folder's.
@@ -183,6 +181,7 @@ fn pin_glyph(
     }
 }
 
+/// A thin line between groups of buttons.
 fn divider() -> AnyElement {
     div()
         .flex_none()
