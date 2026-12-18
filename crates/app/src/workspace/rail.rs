@@ -138,6 +138,51 @@ fn icon(icon: Icon, selected: bool) -> AnyElement {
 }
 
 /// A thin line between groups of buttons.
+
+/// A pinned folder's icon on the rail, in `color`, and the glyph it is named by for the tests
+/// (`None`: a picture): the folder's own picture, an icon chosen for it in Arke (personal fork),
+/// its place's glyph, or a folder's.
+fn pin_glyph(
+    path: &Path,
+    custom: Option<std::sync::Arc<gpui::RenderImage>>,
+    kind: Option<PlaceKind>,
+    chosen: Option<Icon>,
+    color: gpui::Rgba,
+) -> (AnyElement, Option<Icon>) {
+    match (custom, kind, chosen) {
+        (Some(image), ..) => (
+            gpui::img(image)
+                .size(theme::icon())
+                .flex_none()
+                .object_fit(gpui::ObjectFit::Contain)
+                .into_any_element(),
+            None,
+        ),
+        (None, _, Some(icon)) => (
+            crate::assets::tinted(icon, theme::icon(), color),
+            Some(icon),
+        ),
+        (None, Some(PlaceKind::Drive { .. }), None) => (
+            crate::assets::drive_icon(Icon::Drive, theme::icon(), color, path),
+            Some(Icon::Drive),
+        ),
+        (None, Some(kind), None) => {
+            let icon = place_icon(kind);
+            (
+                crate::assets::tinted(icon, theme::icon(), color),
+                Some(icon),
+            )
+        }
+        (None, None, None) => {
+            let icon = crate::assets::folder_glyph(path);
+            (
+                crate::assets::place_visual(path, icon, theme::icon(), color),
+                Some(icon),
+            )
+        }
+    }
+}
+
 fn divider() -> AnyElement {
     div()
         .flex_none()
@@ -1093,39 +1138,7 @@ impl Sidebar {
             } else {
                 theme::text_muted()
             };
-            let (glyph, tag) = match (custom.next().flatten(), kind, chosen) {
-                (Some(image), ..) => (
-                    gpui::img(image)
-                        .size(theme::icon())
-                        .flex_none()
-                        .object_fit(gpui::ObjectFit::Contain)
-                        .into_any_element(),
-                    None,
-                ),
-                // One of Arke's icons, chosen for it (personal fork).
-                (None, _, Some(icon)) => (
-                    crate::assets::tinted(icon, theme::icon(), color),
-                    Some(icon),
-                ),
-                (None, Some(PlaceKind::Drive { .. }), None) => (
-                    crate::assets::drive_icon(Icon::Drive, theme::icon(), color, &path),
-                    Some(Icon::Drive),
-                ),
-                (None, Some(kind), None) => {
-                    let icon = place_icon(kind);
-                    (
-                        crate::assets::tinted(icon, theme::icon(), color),
-                        Some(icon),
-                    )
-                }
-                (None, None, None) => {
-                    let icon = crate::assets::folder_glyph(&path);
-                    (
-                        crate::assets::place_visual(&path, icon, theme::icon(), color),
-                        Some(icon),
-                    )
-                }
-            };
+            let (glyph, tag) = pin_glyph(&path, custom.next().flatten(), kind, chosen, color);
             // Named by what it shows (`None`: the folder's own picture), for the tests (#1400).
             let glyph = div()
                 .flex_none()

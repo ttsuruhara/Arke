@@ -766,6 +766,7 @@ impl Sidebar {
     }
 
     /// Height the vertical tab list is planned with for all its tabs (`tabs::side_tabs_height`).
+    #[cfg(test)]
     pub(crate) fn planned_tabs_height(&self) -> Pixels {
         tabs::side_tabs_height(&self.props.tabs.rows, self.props.tabs.rows.len())
     }

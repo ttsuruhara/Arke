@@ -314,12 +314,15 @@ pub(super) fn side_tab_height(tab: &super::TabRow) -> Pixels {
 
 /// Room the hairline under the pinned group takes (`render_tab`): the gap above it, its margins
 /// and the line.
+#[cfg(test)]
 fn pinned_rule_height() -> Pixels {
     theme::s_2() * 3. + px(1.)
 }
 
 /// Height of the first `count` rows of the sidebar's tab list as drawn: the rows, the gaps
-/// between them and the hairline under the pinned group when tabs follow it.
+/// between them and the hairline under the pinned group when tabs follow it. The tests check the
+/// drawn list against it.
+#[cfg(test)]
 pub(super) fn side_tabs_height(rows: &[super::TabRow], count: usize) -> Pixels {
     let shown = &rows[..count.min(rows.len())];
     let gaps = theme::s_2() * shown.len().saturating_sub(1) as f32;
