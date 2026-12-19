@@ -1,4 +1,4 @@
-name: ci
+name: personal ci
 
 on:
   push:
