@@ -631,6 +631,67 @@ fn grouped(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> bool {
     view.update(cx, |v, _| v.group_choice().on)
 }
 
+#[gpui::test]
+fn only_the_view_is_inherited_by_default(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    for path in ["/top", "/top/mid", "/top/mid/deep"] {
+        fs.insert_dir(path, vec![file("small.txt", 1), file("big.txt", 9)]);
+    }
+    let (view, cx) = setup(cx, fs, Arc::default(), "/top");
+    wait_until(cx, &view, "top", loaded("/top"));
+    cx.simulate_keystrokes("ctrl-shift-2");
+    let parent = SortSpec::by(SortColumn::Modified, false, false).shift_toggled(SortColumn::Size);
+    view.update(cx, |v, cx| v.set_sort(parent, cx));
+
+    for path in ["/top/mid", "/top/mid/deep"] {
+        go(&view, cx, path);
+        assert_eq!(view_mode(&view, cx), ViewMode::Icons);
+        assert_eq!(sort_of(&view, cx), (SortColumn::Name, true));
+        assert_eq!(view.update(cx, |v, _| v.sort.then), [None; 2]);
+        assert_eq!(remembered(cx, path), None);
+    }
+    change_settings(cx, |s| s.sort_descending = true);
+    assert_eq!(sort_of(&view, cx), (SortColumn::Name, false));
+    change_settings(cx, |s| s.inherit_folder_sort = true);
+    assert_eq!(view.update(cx, |v, _| v.sort), parent);
+    change_settings(cx, |s| s.inherit_folder_sort = false);
+    assert_eq!(sort_of(&view, cx), (SortColumn::Name, false));
+    assert_eq!(remembered_count(cx), 1);
+    cx.simulate_keystrokes("alt-left");
+    wait_until(cx, &view, "back to mid", loaded("/top/mid"));
+    assert_eq!(sort_of(&view, cx), (SortColumn::Name, false));
+    cx.simulate_keystrokes("alt-right");
+    wait_until(cx, &view, "forward to deep", loaded("/top/mid/deep"));
+    assert_eq!(sort_of(&view, cx), (SortColumn::Name, false));
+    view.update(cx, |v, cx| v.set_sort(by_size_descending(), cx));
+    change_settings(cx, |s| s.inherit_folder_sort = true);
+    assert_eq!(sort_of(&view, cx), (SortColumn::Size, false));
+    change_settings(cx, |s| s.inherit_folder_sort = false);
+    go(&view, cx, "/top");
+    assert_eq!(view.update(cx, |v, _| v.sort), parent);
+    go(&view, cx, "/top/mid/deep");
+    assert_eq!(sort_of(&view, cx), (SortColumn::Size, false));
+}
+
+#[gpui::test]
+fn sorting_independently_keeps_the_parent_folder_placement(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir("/parent", vec![dir("child")]);
+    fs.insert_dir("/parent/child", vec![dir("z"), file("a.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), "/parent");
+    wait_until(cx, &view, "parent", loaded("/parent"));
+    view.update(cx, |v, cx| v.set_sort(by_size_descending(), cx));
+    let mut parent = remembered(cx, "/parent").unwrap();
+    parent.picked.folders = Some(crate::settings::FolderOrder::Mixed);
+    cx.update(|_, cx| {
+        FolderViewStore::global(cx).update(cx, |s, cx| s.record(Path::new("/parent"), parent, cx));
+    });
+    go(&view, cx, "/parent/child");
+    assert_eq!(sort_of(&view, cx), (SortColumn::Name, true));
+    assert!(view.update(cx, |v, _| v.sort.mixed));
+    assert_eq!(view.update(cx, |v, _| names(v)), ["a.txt", "z"]);
+}
+
 /// #905, #478: a folder never set takes the view and sort of the nearest folder above it that
 /// was, but not its grouping, which is the folder's own or Settings' default; nothing is recorded
 /// for it. Once it picks a view of its own, the folders inside it follow that one.
@@ -646,6 +707,7 @@ fn folders_inside_take_the_view_of_the_folder_above(cx: &mut TestAppContext) {
     fs.insert_dir(r"C:\top\mid\deep", vec![file("x.txt", 1)]);
     fs.insert_dir(r"C:\elsewhere", vec![file("y.txt", 1)]);
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\top");
+    change_settings(cx, |s| s.inherit_folder_sort = true);
     wait_until(cx, &view, "top", loaded(r"C:\top"));
     cx.simulate_keystrokes("ctrl-shift-2");
     view.update(cx, |v, cx| v.set_sort(by_size_descending(), cx));

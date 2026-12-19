@@ -2,6 +2,15 @@
 
 このフォーク(ttsuruhara/Arke)を保守するうえでの知見です。本家の文書には載せない内容を置きます。
 
+### 親フォルダーの並べ替えは先読みと通常移動の両方で決める
+
+本家 0.13 から、未設定のフォルダーに上位の表示設定が適用される。
+[`FolderViews::resolve`](../crates/app/src/folder_views.rs) の結果があっても、
+`Resolved.own` が偽ならそのフォルダー自身の記憶ではない。全体を捨てると表示形式や列まで失うため、
+[並べ替えの継承](fork/folder-sort-inheritance.md)は並べ替えのキーだけを切り替える。
+[`opening_options` と `take_resolved`](../crates/app/src/explorer/folder_view.rs) の判定がずれると、
+起動時に同じフォルダーを二度読み込む。変更時は `tests::open_ahead` の列挙回数も確認する。
+
 ### フォルダーの監視でプロセスの終了を待つには SYNCHRONIZE が必要
 
 `arke.log` に `0xC000070A` と `thread takeover` が残り、ダンプの例外引数の先頭が

@@ -3,10 +3,10 @@
 //! So do its grouping and where its folders go (#309, #478) and its Details columns (#732, #1020),
 //! once picked there.
 //!
-//! A folder never set takes what the nearest folder above it set (#905): its view and sort from
-//! the nearest remembered one, and each of folder order and columns from the nearest one that has
-//! it. Not its grouping: that is the folder's own, or else the default in Settings (#478). A
-//! folder set later above it reaches it the next time it opens.
+//! For a folder never set, resolve the nearest remembered view and sort above it (#905).
+//! The tab applies that sort only when `inherit_folder_sort` is on. Folder order and columns
+//! each come from the nearest folder that set them. Grouping comes from the folder itself or
+//! Settings (#478). A folder set later above it reaches it the next time it opens.
 //!
 //! Stored in its own file, `%APPDATA%\Arke\folder_views.json`, next to `settings.json` rather than
 //! inside it:

@@ -288,6 +288,17 @@ pub(super) fn folder_views(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Any
     )
 }
 
+pub(super) fn inherit_folder_sort(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Sort,
+        t!("settings.inherit_folder_sort"),
+        Some(t!("settings.inherit_folder_sort_desc")),
+        switch("inherit-folder-sort", p.s.inherit_folder_sort, |st| {
+            st.inherit_folder_sort = !st.inherit_folder_sort;
+        }),
+    )
+}
+
 pub(super) fn columns(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     div()
         .debug_selector(|| "columns-card".to_owned())

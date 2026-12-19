@@ -174,6 +174,20 @@ fn the_reset_is_reached_by_keyboard_and_keeps_the_keyboard_on_the_row(cx: &mut T
 }
 
 #[gpui::test]
+fn resetting_sort_inheritance_keeps_folder_memory(cx: &mut TestAppContext) {
+    let (_ws, cx) = settings_with(cx, |_| {});
+    settings_category(cx, &t!("settings.page_browsing"));
+    let key = "inherit-folder-sort";
+    assert!(!settings(cx).inherit_folder_sort);
+    click_at(cx, key.to_owned());
+    assert!(settings(cx).inherit_folder_sort);
+    assert!(marked(cx, key));
+    screen::click(cx, &reset_name("settings.inherit_folder_sort"));
+    assert!(!settings(cx).inherit_folder_sort);
+    assert!(settings(cx).remember_folder_views);
+}
+
+#[gpui::test]
 fn file_selection_opacity_has_a_sample_keyboard_choices_and_reset(cx: &mut TestAppContext) {
     let (_ws, cx) = settings_with(cx, |_| {});
     settings_category(cx, &t!("settings.appearance"));

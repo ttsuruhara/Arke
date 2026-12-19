@@ -273,6 +273,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.sort_direction",
                 "settings.folders",
                 "settings.folder_views",
+                "settings.inherit_folder_sort",
                 "settings.columns",
                 "settings.dates",
                 "settings.size_units",

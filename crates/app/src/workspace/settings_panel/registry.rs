@@ -1055,6 +1055,13 @@ pub(super) static ROWS: &[Row] = &[
     )
     .holds(on_off!(remember_folder_views)),
     Row::new(
+        (P::Browsing, G::ViewSort, 60),
+        "inherit-folder-sort",
+        "settings.inherit_folder_sort",
+        sorting::inherit_folder_sort,
+    )
+    .holds(on_off!(inherit_folder_sort)),
+    Row::new(
         (P::Browsing, G::Details, 10),
         "columns",
         "settings.columns",

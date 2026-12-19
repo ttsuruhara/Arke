@@ -172,6 +172,12 @@ fn the_pane_asks_for_what_was_listed(cx: &mut TestAppContext) {
             None,
         ),
         ("/remembered", plain, Some(SortColumn::Size)),
+        ("/remembered/default", plain, None),
+        (
+            "/remembered/inherit",
+            |s| s.inherit_folder_sort = true,
+            None,
+        ),
         (
             "/forgotten",
             |s| s.remember_folder_views = false,
@@ -210,6 +216,11 @@ fn the_pane_asks_for_what_was_listed(cx: &mut TestAppContext) {
         assert_eq!(fs.listings_of(Path::new(path)), 1, "{path}");
         read(cx, &view, |v| {
             assert_eq!(v.model.as_ref().unwrap().sorted_by, v.list_sort(), "{path}");
+            match *path {
+                "/remembered/default" => assert_eq!(v.sort.column, SortColumn::Name),
+                "/remembered/inherit" => assert_eq!(v.sort.column, SortColumn::Size),
+                _ => {}
+            }
         });
         window
             .update(cx, |_, window, _| window.remove_window())

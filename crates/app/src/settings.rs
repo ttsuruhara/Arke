@@ -1180,6 +1180,8 @@ pub(crate) struct Settings {
     /// Remember the view and sort for each folder (`folder_views.rs`), like Windows File Explorer.
     /// Off: every tab keeps its own view and sort, following the defaults until changed.
     pub(crate) remember_folder_views: bool,
+    /// Use the closest remembered ancestor's sort for folders without their own view.
+    pub(crate) inherit_folder_sort: bool,
     /// Keep running in the background after the last window closes, for faster reopening.
     pub(crate) keep_running: bool,
     /// Show folders opened from anywhere in Arke instead of File Explorer (`platform/src/windows/takeover.rs`).
@@ -1491,6 +1493,7 @@ impl Default for Settings {
             default_view: ViewMode::default(),
             default_icon_size: IconSize::default(),
             remember_folder_views: true,
+            inherit_folder_sort: false,
             keep_running: true,
             open_folders_in_arke: false,
             win_e_opens_arke: false,
@@ -2979,6 +2982,18 @@ mod tests {
         bytes.extend_from_slice(br#"{"global_search": true, "show_hidden": true}"#);
         let s = parse_settings(&bytes, Path::new("settings.json")).unwrap();
         assert!(s.global_search && s.show_hidden);
+    }
+
+    #[test]
+    fn folder_sort_inheritance_is_opt_in_and_survives_backup() {
+        let load = |bytes: &[u8]| parse_settings(bytes, Path::new("settings.json")).unwrap();
+        assert!(!load(b"{}").inherit_folder_sort);
+        let invalid = load(br#"{"inherit_folder_sort":"yes","sort_descending":true}"#);
+        assert!(!invalid.inherit_folder_sort && invalid.sort_descending);
+        let enabled = load(br#"{"inherit_folder_sort":true,"remember_folder_views":false}"#);
+        let backup = export_json(&enabled).unwrap();
+        let restored = Settings::default().imported(parse_export(&backup).unwrap());
+        assert!(restored.inherit_folder_sort && !restored.remember_folder_views);
     }
 
     /// #499: "first", as 0.10 saved it, now means "before files" (File Explorer); "always_first" is

@@ -1514,6 +1514,7 @@ impl Explorer {
             // A benchmark measures a fixed view, never one saved by the user
             folder_view: folder_view::State::new(
                 settings.read(cx).settings.remember_folder_views && bench.is_none(),
+                settings.read(cx).settings.inherit_folder_sort,
                 folder_views.read(cx),
                 defaults,
             ),
@@ -1734,7 +1735,10 @@ impl Explorer {
             settings.default_view,
             settings.default_icon_size,
         );
-        if let Some((old_sort, old_view, old_icons)) = self.folder_view.new_defaults(defaults) {
+        if let Some((old_sort, old_view, old_icons)) = self
+            .folder_view
+            .new_defaults(defaults, settings.inherit_folder_sort)
+        {
             use folder_view::DefaultsPolicy;
             let follow_sort = match policy {
                 DefaultsPolicy::Follow | DefaultsPolicy::KeepView => true,
@@ -1755,7 +1759,11 @@ impl Explorer {
             if policy == DefaultsPolicy::KeepView {
                 self.set_icon_size(defaults.2);
             }
-            let mut sort = if follow_sort { defaults.0 } else { self.sort };
+            let mut sort = if follow_sort {
+                defaults.0
+            } else {
+                self.folder_view.sort_for_view(self.sort)
+            };
             if self.folder_view.folders_follow_setting() {
                 sort.mixed = defaults.0.mixed;
                 sort.always_first = defaults.0.always_first;

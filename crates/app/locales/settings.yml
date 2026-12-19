@@ -3782,21 +3782,53 @@ settings.folder_views:
   pl: Zapamiętuj widok każdego folderu
   uk: Запам’ятовувати подання для кожної папки
 settings.folder_views_desc:
-  en: "Folders reopen with the view, sort, grouping and columns you last picked there, and folders inside them follow, except for the grouping"
-  zh-TW: "資料夾會以上次選擇的檢視、排序、分組與欄位開啟，裡面的資料夾也跟著（分組除外）"
-  zh-CN: "文件夹会以上次选择的视图、排序、分组和列打开，里面的文件夹也跟着（分组除外）"
-  de: Ordner öffnen sich mit der zuletzt dort gewählten Ansicht, Sortierung, Gruppierung und den Spalten, Unterordner folgen ihnen, außer bei der Gruppierung
-  es: Las carpetas se reabren con la vista, el orden, la agrupación y las columnas que eligió por última vez, y las carpetas que contienen las siguen, salvo en la agrupación
-  pt-BR: As pastas reabrem com a exibição, a ordenação, o agrupamento e as colunas que você escolheu por último, e as pastas dentro delas seguem, exceto no agrupamento
-  ja: フォルダーを開くと、前回選んだ表示、並べ替え、グループ化、列が適用され、中のフォルダーも同じになります（グループ化を除く）
-  ru: "Папки открываются с видом, сортировкой, группировкой и столбцами, выбранными там в последний раз; вложенные папки следуют им, кроме группировки"
-  fr: "Les dossiers se rouvrent avec l'affichage, le tri, le regroupement et les colonnes choisis la dernière fois, et leurs sous-dossiers suivent, sauf pour le regroupement"
-  ko: "폴더를 다시 열면 마지막으로 선택한 보기, 정렬, 그룹화와 열이 적용되고 안의 폴더도 따라갑니다(그룹화 제외)"
-  th: "โฟลเดอร์จะเปิดใหม่ด้วยมุมมอง การเรียงลำดับ การจัดกลุ่ม และคอลัมน์ที่คุณเลือกไว้ล่าสุด และโฟลเดอร์ภายในจะทำตาม ยกเว้นการจัดกลุ่ม"
-  vi: Thư mục sẽ mở lại với dạng xem, cách sắp xếp, nhóm và cột bạn chọn lần trước ở đó, và các thư mục bên trong cũng theo, trừ phần nhóm
-  it: Le cartelle si riaprono con la visualizzazione, l’ordinamento, il raggruppamento e le colonne scelti l’ultima volta, e le cartelle al loro interno le seguono, tranne per il raggruppamento
-  pl: Foldery otwierają się z ostatnio wybranym tam widokiem, sortowaniem, grupowaniem i kolumnami, a foldery w nich przejmują je, z wyjątkiem grupowania
-  uk: Папки відкриваються з поданням, сортуванням, групуванням і стовпцями, які ви вибрали востаннє; вкладені папки наслідують їх, окрім групування
+  en: "Remember each folder’s view, sort, grouping and columns. Subfolders inherit the view and columns."
+  zh-TW: "記住各資料夾的檢視、排序、分組與欄位。子資料夾會沿用檢視與欄位。"
+  zh-CN: "记住各文件夹的视图、排序、分组和列。子文件夹会沿用视图和列。"
+  de: "Ansicht, Sortierung, Gruppierung und Spalten pro Ordner speichern. Unterordner übernehmen Ansicht und Spalten."
+  es: "Se guardan la vista, el orden, la agrupación y las columnas de cada carpeta. Las subcarpetas heredan la vista y las columnas."
+  pt-BR: "Lembrar a exibição, a ordem, o agrupamento e as colunas de cada pasta. As subpastas herdam a exibição e as colunas."
+  ja: "フォルダーごとに表示、並べ替え、グループ化、列を記憶します。表示形式と列は子フォルダーにも引き継がれます。"
+  ru: "Запоминать вид, сортировку, группировку и столбцы каждой папки. Вложенные папки наследуют вид и столбцы."
+  fr: "Mémoriser la vue, le tri, le regroupement et les colonnes de chaque dossier. Les sous-dossiers héritent de la vue et des colonnes."
+  ko: "폴더마다 보기, 정렬, 그룹화와 열을 기억합니다. 하위 폴더는 보기와 열을 이어받습니다."
+  th: "จดจำมุมมอง การเรียงลำดับ การจัดกลุ่ม และคอลัมน์ของแต่ละโฟลเดอร์ โฟลเดอร์ย่อยจะใช้มุมมองและคอลัมน์ตามโฟลเดอร์หลัก"
+  vi: "Ghi nhớ chế độ xem, cách sắp xếp, nhóm và cột cho từng thư mục. Thư mục con kế thừa chế độ xem và cột."
+  it: "Memorizza vista, ordinamento, raggruppamento e colonne di ogni cartella. Le sottocartelle ereditano vista e colonne."
+  pl: "Zapamiętaj widok, sortowanie, grupowanie i kolumny każdego folderu. Podfoldery dziedziczą widok i kolumny."
+  uk: "Запам’ятовувати подання, сортування, групування та стовпці кожної папки. Вкладені папки успадковують подання та стовпці."
+settings.inherit_folder_sort:
+  en: "Inherit sort order from parent folders"
+  zh-TW: "沿用上層資料夾的排序"
+  zh-CN: "沿用上级文件夹的排序"
+  de: "Sortierung übergeordneter Ordner übernehmen"
+  es: "Heredar el orden de la carpeta superior"
+  pt-BR: "Herdar a ordem da pasta superior"
+  ja: "親フォルダーの並べ替えを継承する"
+  ru: "Наследовать сортировку родительской папки"
+  fr: "Hériter du tri du dossier parent"
+  ko: "상위 폴더의 정렬 순서 사용"
+  th: "ใช้การเรียงลำดับตามโฟลเดอร์หลัก"
+  vi: "Kế thừa cách sắp xếp của thư mục mẹ"
+  it: "Eredita l’ordinamento dalla cartella superiore"
+  pl: "Dziedzicz sortowanie z folderu nadrzędnego"
+  uk: "Успадковувати сортування батьківської папки"
+settings.inherit_folder_sort_desc:
+  en: "With folder views remembered, turn this off to use the default sort in folders without a saved view."
+  zh-TW: "記住各資料夾的檢視時，關閉此選項會讓尚未儲存檢視的資料夾使用預設排序。"
+  zh-CN: "记住各文件夹的视图时，关闭此选项可让尚未保存视图的文件夹使用默认排序。"
+  de: "Bei gespeicherten Ordneransichten verwenden Ordner ohne eigene Ansicht die Standardsortierung, wenn diese Option aus ist."
+  es: "Si se recuerdan las vistas por carpeta, desactiva esta opción para usar el orden predeterminado en carpetas sin vista guardada."
+  pt-BR: "Ao lembrar a exibição de cada pasta, desative esta opção para usar a ordem padrão em pastas sem exibição salva."
+  ja: "フォルダーごとの表示を記憶している場合、オフにすると、表示設定を保存していないフォルダーには既定の並べ替えを使います。"
+  ru: "Если вид папок запоминается, отключите этот параметр, чтобы в папках без сохранённого вида применялась сортировка по умолчанию."
+  fr: "Si les vues sont mémorisées, désactivez cette option pour utiliser le tri par défaut dans les dossiers sans vue enregistrée."
+  ko: "폴더별 보기를 기억할 때 이 옵션을 끄면 저장된 보기가 없는 폴더에 기본 정렬을 사용합니다."
+  th: "เมื่อจดจำมุมมองของแต่ละโฟลเดอร์ ให้ปิดตัวเลือกนี้เพื่อใช้การเรียงลำดับเริ่มต้นในโฟลเดอร์ที่ยังไม่ได้บันทึกมุมมอง"
+  vi: "Khi ghi nhớ chế độ xem cho từng thư mục, hãy tắt tùy chọn này để dùng cách sắp xếp mặc định cho thư mục chưa lưu chế độ xem."
+  it: "Se memorizzi le viste delle cartelle, disattiva questa opzione per usare l’ordinamento predefinito nelle cartelle senza una vista salvata."
+  pl: "Gdy widoki folderów są zapamiętywane, wyłącz tę opcję, aby używać domyślnego sortowania w folderach bez zapisanego widoku."
+  uk: "Якщо подання папок запам’ятовуються, вимкніть цей параметр, щоб у папках без збереженого подання діяло типове сортування."
 settings.folder_views_reset:
   en: "Reset folder views"
   zh-TW: "重設資料夾檢視"

@@ -39,9 +39,10 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   the current folder; scroll sideways (Shift+mouse wheel, a touchpad or the scrollbar) for the
   levels above. A click goes to any folder in them, and they take drops and drag out like the list.
 - Each folder remembers its view, sort, grouping, where its folders go and its Details columns
-  (which ones, their order and widths). A folder you never set takes its view, sort, folder order
-  and columns from the nearest folder above it that you did, but not its grouping: that is its
-  own or the default in Settings. Folders that are mostly pictures and videos open in Icons unless you
+  (which ones, their order and widths). A folder you never set takes its view, folder order
+  and columns from the nearest folder above it that you did. It uses the default sort unless
+  you turn on “Inherit sort order from parent folders” in Settings → Browsing. Grouping comes
+  from the folder itself or Settings. Folders that are mostly pictures and videos open in Icons unless you
   picked another view there.
 - The Recycle Bin shows Details or icons at any size, with thumbnails of what was deleted, and
   remembers which.
