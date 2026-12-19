@@ -235,7 +235,7 @@ mod access_tests {
 
     /// No key for these: every letter of their words was taken by something they share a menu
     /// with.
-    const NO_KEY: [(&str, &str); 10] = [
+    const NO_KEY: [(&str, &str); 11] = [
         ("fr", "fav_file_remove"),
         ("es", "copy_rel"),
         ("es", "link"),
@@ -244,8 +244,10 @@ mod access_tests {
         ("es", "compare"),
         ("pt-BR", "compare"),
         // A favorite's "Change icon" (personal fork): every letter of it is another row's in the
-        // favorite's menu, "More options" included (in Spanish, on Linux, the file manager's G).
+        // favorite's menu, "More options" included (in Spanish and French, on Linux, the file
+        // manager's).
         ("es", "change_icon"),
+        ("fr", "change_icon"),
         ("pt-BR", "change_icon"),
         ("pl", "change_icon"),
     ];
