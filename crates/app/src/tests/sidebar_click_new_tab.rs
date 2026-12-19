@@ -78,6 +78,7 @@ fn paths(list: &[&str]) -> Vec<PathBuf> {
 /// Off (the default): a click opens the folder in the active tab, Ctrl+click in a new tab behind
 /// it, as before the setting.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn off_a_click_opens_the_folder_in_this_tab(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx, false);
     assert!(
@@ -101,6 +102,7 @@ fn off_a_click_opens_the_folder_in_this_tab(cx: &mut TestAppContext) {
 
 /// On: a click opens the folder in a new tab at the end, in front; the tab it was on stays.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn on_a_click_opens_a_new_tab_in_front(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx, true);
     click_row(cx, "music", Modifiers::none(), 1);
@@ -110,6 +112,7 @@ fn on_a_click_opens_a_new_tab_in_front(cx: &mut TestAppContext) {
 
 /// On: Ctrl+click opens the folder in the active tab, as a plain click does with it off.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn on_ctrl_click_opens_the_folder_in_this_tab(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx, true);
     click_row(cx, "music", ctrl(), 1);
@@ -120,6 +123,7 @@ fn on_ctrl_click_opens_the_folder_in_this_tab(cx: &mut TestAppContext) {
 /// On: a click on the folder the active tab shows, or with Home over the active tab, opens it in
 /// that tab: no second tab on the same folder, no Home tab left behind.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn on_the_tab_on_the_folder_or_on_home_takes_it(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx, true);
     click_row(cx, "work", Modifiers::none(), 1);
@@ -138,6 +142,7 @@ fn on_the_tab_on_the_folder_or_on_home_takes_it(cx: &mut TestAppContext) {
 /// On, with one tab per folder (on by default): a click on a folder another tab shows brings
 /// that tab forward instead of opening one more.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn on_a_folder_with_a_tab_brings_that_tab_forward(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx, true);
     click_row(cx, "music", Modifiers::none(), 1);
@@ -152,6 +157,7 @@ fn on_a_folder_with_a_tab_brings_that_tab_forward(cx: &mut TestAppContext) {
 /// On: a double-click opens one new tab (on the first click) and expands the row (on the second),
 /// as it expands the row with the setting off.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn on_a_double_click_opens_one_tab_and_expands_the_row(cx: &mut TestAppContext) {
     let (ws, cx) = window_at(cx, fs(), r"C:\music");
     // The tabs above This PC, as the user has them: a new tab pushes the tree down.
@@ -179,6 +185,7 @@ fn on_a_double_click_opens_one_tab_and_expands_the_row(cx: &mut TestAppContext) 
 /// The menu of a folder's row tells how else "Open in new tab" is done: Ctrl+click with the
 /// setting off, a plain click with it on.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_menu_tells_the_click_that_opens_a_new_tab(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx, false);
     let open_row = |cx: &mut VisualTestContext| {

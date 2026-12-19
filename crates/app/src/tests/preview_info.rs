@@ -301,6 +301,7 @@ fn a_video_previews_a_frame(cx: &mut TestAppContext) {
 /// its header as its dimensions, not the size of Windows' picture, as a JPEG XL does; one without
 /// a header to read shows no picture and no size.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows decodes AVIF")]
 fn an_avif_previews_windows_picture_at_its_own_size(cx: &mut TestAppContext) {
     let dir = r"C:\avif";
     let head = arke_core::photo_header::fixtures::avif_head(4000, 3000, false, false);

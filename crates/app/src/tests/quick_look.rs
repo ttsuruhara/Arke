@@ -542,6 +542,7 @@ fn left_and_right_step_through_the_items_in_quick_look(cx: &mut TestAppContext) 
 /// A click on a large AVIF in Quick Look shows it at its own actual size (from its header, not
 /// the size of the preview Windows made) and asks Windows for a sharp picture to zoom in on.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows decodes AVIF")]
 fn a_large_avif_zooms_to_its_own_size_with_a_sharp_picture(cx: &mut TestAppContext) {
     let head = arke_core::photo_header::fixtures::avif_head(4000, 3000, false, false);
     let fs = FakeFs::new();

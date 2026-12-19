@@ -1652,6 +1652,7 @@ fn pick_up_crumb(crumb: &'static str, cx: &mut VisualTestContext) -> gpui::Point
 /// A path bar segment dragged out of the window hands its folder to Windows as a shortcut first
 /// (or a copy, which a console takes for its path), never a move, whatever the keys.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_path_bar_segment_goes_out_as_a_shortcut(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton, point, px};
     let shell = Arc::new(FakeShell::default());
@@ -1698,6 +1699,7 @@ fn a_path_bar_segment_goes_out_as_a_shortcut(cx: &mut TestAppContext) {
 /// A path bar segment let go on a folder in the list does nothing: every folder there is inside
 /// the segment's folder. With Shift too: the folder being browsed is never moved.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_path_bar_segment_on_a_folder_inside_it_does_nothing(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton, point, px};
     let shell = Arc::new(FakeShell::default());
@@ -1722,6 +1724,7 @@ fn a_path_bar_segment_on_a_folder_inside_it_does_nothing(cx: &mut TestAppContext
 /// A path bar segment let go on the favorites' heading joins the favorites there, as a folder
 /// from the list does.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_path_bar_segment_joins_the_favorites(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton, point, px};
     let shell = Arc::new(FakeShell::default());
