@@ -720,17 +720,7 @@ impl Explorer {
                         theme::icon(),
                         self.measured.ui_scale,
                     ))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .when_some(
-                                super::view::cells::hidden_name_color(entry),
-                                Styled::text_color,
-                            )
-                            .child(decor.name_text()),
-                    )
+                    .child(level_name(entry, &decor))
                     .when(is_dir, |d| d.child(chevron()))
                     .when_some(shortcut, |d, place| {
                         d.drop_target(place.look(Look::Told(Rc::clone(&told))))
@@ -1361,6 +1351,19 @@ fn parent_row_chrome(chevron: bool) -> Pixels {
 /// Width of a row's name as drawn.
 fn name_width(window: &Window, name: &str) -> Pixels {
     super::details::text_width(window, name, theme::fs_14(), gpui::FontWeight::NORMAL)
+}
+
+/// A row's name in a column, in the hidden files' color when it is one.
+fn level_name(entry: &Entry, decor: &super::view::decor::Decoration) -> impl IntoElement {
+    div()
+        .flex_1()
+        .min_w_0()
+        .truncate()
+        .when_some(
+            super::view::cells::hidden_name_color(entry),
+            Styled::text_color,
+        )
+        .child(decor.name_text())
 }
 
 fn chevron() -> impl IntoElement {
