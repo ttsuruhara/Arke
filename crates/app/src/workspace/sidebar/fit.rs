@@ -255,10 +255,18 @@ impl Sidebar {
         );
         // The tab list drawn last frame too, so its height is in `frames`.
         fit.tabs.get()?;
+        // With the tabs first in the sidebar and the line under them not dragged, they keep room
+        // for a few more (#1866), which the list below leaves them too.
+        let tab_count = self.props.tabs.rows.len();
+        let tabs_least = if !runs.above_drawn && runs.below_drawn && split.is_none() {
+            Workspace::tab_lead_min_height(tab_count)
+        } else {
+            Workspace::tab_list_min_height(tab_count)
+        };
         Some(floors(
             (above, below),
             shared,
-            Workspace::tab_list_min_height(self.props.tabs.rows.len()),
+            tabs_least,
             split,
             theme::h_row_side(),
         ))
