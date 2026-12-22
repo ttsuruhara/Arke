@@ -171,6 +171,7 @@ impl PreviewPane {
         events_tx: flume::Sender<AppEvent>,
         cx: &mut Context<Self>,
     ) -> Self {
+        PdfCache::register_droppable(cx);
         Self {
             props: PreviewProps::default(),
             services,
@@ -1648,7 +1649,7 @@ impl PreviewPane {
             },
             move |bounds, (), window, _| {
                 if bounds.size.height.clamp(pane_frame_min_h(), frame_h) != shown.height {
-                    window.refresh();
+                    crate::redraw::after_this_frame(window);
                 }
             },
         )
@@ -1669,7 +1670,7 @@ impl PreviewPane {
             },
             move |bounds, (), window, _| {
                 if share_set && bounds.size.height != used_column {
-                    window.refresh();
+                    crate::redraw::after_this_frame(window);
                 }
             },
         )

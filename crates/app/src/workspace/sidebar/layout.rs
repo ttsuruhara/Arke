@@ -233,9 +233,9 @@ impl Sidebar {
 
     /// The rows of `sections`, in their order, for one of the places' lists. A heading has a
     /// rule above it when something is drawn above it: a row of this list, the tabs above the
-    /// list (`below_tabs`), or, for Favorites, the Home row standing above the list
-    /// (`home_above`), as before sections could move. Also where the favorites' items are among
-    /// them (with the Shelf's), when the favorites are in this list.
+    /// list with no line under them (`below_tabs`), or, for Favorites, the Home row standing
+    /// above the list (`home_above`), as before sections could move. Also where the favorites'
+    /// items are among them (with the Shelf's), when the favorites are in this list.
     #[expect(
         clippy::too_many_lines,
         reason = "each section in turn, with its rules, its rows and its faded place when hidden"
@@ -567,9 +567,12 @@ impl Sidebar {
             &places,
             cx,
         );
+        // The tabs come first: the line is under them and sets their height, not the places'. It
+        // sets the sections apart from them, so the first has no rule of its own (#2267).
+        let lead = Self::tabs_lead(cx);
         self.keys.below.set(true);
         let (below_items, favorites_below) =
-            self.place_rows(&runs.below, (true, false), current.as_deref(), &places, cx);
+            self.place_rows(&runs.below, (!lead, false), current.as_deref(), &places, cx);
         self.keys.below.set(false);
         // After the favorites are drawn: whether the current folder is one of them is known.
         let this_pc_open = {
@@ -590,8 +593,6 @@ impl Sidebar {
         // The line between the places and the tabs dragged (now, or before): the places take
         // at most that height, as far as the tabs' three rows leave room.
         let split = (!horizontal).then(|| self.places_split(cx)).flatten();
-        // The tabs come first: the line is under them and sets their height, not the places'.
-        let lead = Self::tabs_lead(cx);
         // How far each list may give way, from last frame's heights (`fit.rs`).
         let floors = self.fit_floors(horizontal, &runs, split);
         let two_rows = theme::h_row_side() * 2.;
@@ -777,6 +778,10 @@ impl Sidebar {
                     super::super::tabmove::AreaPart::ListEnd,
                 ))
                 .when(runs.below_drawn, |d| d.flex_none().h(theme::s_12()))
+                // With the tabs first the strip lies over the line under them, not above it: the
+                // line is as close to the last tab as it is to the places when the tabs are last
+                // (#2267).
+                .when(lead, |d| d.mb(-(theme::s_12() + theme::s_2())))
                 // Stacked, a tab dropped on the stack goes to the end already: this space gives
                 // its least height to the places (it only grows once they have all of theirs).
                 // The same while the tabs scroll (#1631): a tab let go over the last one lands
