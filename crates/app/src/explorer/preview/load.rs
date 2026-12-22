@@ -522,7 +522,9 @@ fn shell_picture(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> 
     let Some(picture) = shell.video_thumbnail(path, IMAGE_SIDE).ok().flatten() else {
         return PreviewData::Nothing;
     };
-    let jxl = arke_core::filetype::is_jxl_extension(entry.extension());
+    // This fork reads an AVIF's size from its header too (`has_header_size`), and treats it as a
+    // JPEG XL here: with no size to give, no preview.
+    let jxl = arke_core::filetype::has_header_size(entry.extension());
     if !jxl && !arke_core::filetype::can_read_photo_header(entry) {
         return picture_data(picture);
     }
