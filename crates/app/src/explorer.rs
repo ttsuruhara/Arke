@@ -1731,19 +1731,14 @@ impl Explorer {
         (events_tx, dir_service, search, event_loop)
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "this fork reads one more setting here (inheriting the parent's sort)"
+    )]
     fn on_settings_changed(&mut self, settings: Entity<SettingsStore>, cx: &mut Context<Self>) {
         // Every pane of every window runs this at each change: what it needs is read from the
         // shared settings, which are not copied (only the names map, when it changed).
-        let (
-            bar,
-            group,
-            language,
-            remember_views,
-            defaults,
-            inherit_sort,
-            show_hidden,
-            hidden_rules,
-        ) = {
+        let (bar, group, language, remember_views, defaults, show_hidden, hidden_rules) = {
             let settings = &settings.read(cx).settings;
             // Saved SFTP locations may sign in with a key file (settings load after startup).
             for place in &settings.remote_places {
@@ -1778,7 +1773,6 @@ impl Explorer {
                     settings.default_view,
                     settings.default_icon_size,
                 ),
-                settings.inherit_folder_sort,
                 settings.show_hidden,
                 (settings.hide_dotfiles, settings.show_protected),
             )
@@ -1801,6 +1795,7 @@ impl Explorer {
         // show the defaults and remembered ones keep theirs. With it off, tabs still on the old
         // defaults follow and tabs changed by hand keep theirs.
         // Folder placement follows the setting unless the folder (or the tab) picked its own.
+        let inherit_sort = settings.read(cx).settings.inherit_folder_sort;
         let policy = self.folder_view_settings(remember_views);
         if let Some((old_sort, old_view, old_icons)) =
             self.folder_view.new_defaults(defaults, inherit_sort)
