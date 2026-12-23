@@ -210,7 +210,11 @@ $commit = Invoke-Tool git rev-parse HEAD
 $short = $commit.Substring(0, 8)
 if (-not $SkipRelease) {
     # 足りなければここで止まる。長いビルドのあとで気づかないように先に調べる
-    & (Join-Path $PSScriptRoot 'personal-release-notes.ps1') -Repo $Repo | Out-Null
+    # -WhatIf が中の ForEach-Object にも効いて確認が抜けるので、ここだけ切る(読むだけの処理)
+    & {
+        $WhatIfPreference = $false
+        & (Join-Path $PSScriptRoot 'personal-release-notes.ps1') -Repo $Repo | Out-Null
+    }
 }
 
 Write-Step "$short をビルドしています(10分ほどかかります)"
