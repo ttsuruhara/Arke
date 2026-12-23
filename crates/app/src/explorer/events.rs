@@ -121,7 +121,7 @@ impl Explorer {
                 );
                 cx.notify();
             }
-            AppEvent::OpenFolder(path) => self.navigate(path, NavKind::New, cx),
+            AppEvent::OpenFolder(path) => self.move_to(path, Vec::new(), cx),
             AppEvent::EnterArchives { folders, how } => Self::enter_archives(folders, how, cx),
             AppEvent::ArchiveFacts {
                 dir,
@@ -151,10 +151,10 @@ impl Explorer {
             }
             AppEvent::RevealPath(path) => match arke_core::path::folder_and_name(&path) {
                 Some((parent, name)) => {
-                    self.navigate_selecting(parent, NavKind::New, Some(name.into()), cx);
+                    self.move_to(parent, vec![name.into()], cx);
                 }
                 // Drive root: open it directly.
-                None => self.navigate(path, NavKind::New, cx),
+                None => self.move_to(path, Vec::new(), cx),
             },
             AppEvent::Io(event) => self.handle_io(event, cx),
             AppEvent::CloudScan { dir, version, scan } => {

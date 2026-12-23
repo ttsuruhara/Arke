@@ -193,6 +193,17 @@ impl Workspace {
                         .update(cx, |e, cx| e.select_in_folder(path, select.clone(), cx));
                 }
             }
+            ExplorerEvent::MoveTo { path, select } => {
+                // Only for the pane in use: a slow answer to one left behind doesn't take the
+                // front from the tab in use by then.
+                let in_use = self.active_view().entity_id() == source.entity_id();
+                if !(in_use && self.switch_instead_of_moving(path, select, window, cx)) {
+                    let (path, select) = (path.clone(), select.clone());
+                    source.update(cx, |e, cx| {
+                        e.navigate_selecting_all(path, arke_core::NavKind::New, select, cx);
+                    });
+                }
+            }
             ExplorerEvent::OpenLocations { folders } => {
                 self.open_locations(source, tab_ix, folders, window, cx);
             }

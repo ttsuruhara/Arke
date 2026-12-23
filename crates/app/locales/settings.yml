@@ -2997,6 +2997,22 @@ settings.one_tab_per_folder:
   it: Una scheda per cartella
   pl: Jedna karta na folder
   uk: Одна вкладка на папку
+settings.one_tab_on_move:
+  en: Also switch to the open tab when moving within a tab
+  zh-TW: 在分頁內移動時也切換到已開啟的分頁
+  zh-CN: 在标签页内移动时也切换到已打开的标签页
+  de: Auch beim Wechseln des Ordners in einer Registerkarte zur geöffneten Registerkarte springen
+  es: Cambiar a la pestaña abierta también al moverse dentro de una pestaña
+  pt-BR: Mudar para a guia aberta também ao navegar dentro de uma guia
+  ja: タブの中で移動したときも、開いているタブに切り替える
+  ru: "Переходить на открытую вкладку и при перемещении внутри вкладки"
+  fr: "Passer à l'onglet ouvert aussi en naviguant dans un onglet"
+  ko: "탭 안에서 이동할 때도 열려 있는 탭으로 전환"
+  th: "สลับไปยังแท็บที่เปิดอยู่เมื่อย้ายโฟลเดอร์ภายในแท็บด้วย"
+  vi: Cũng chuyển sang thẻ đang mở khi di chuyển trong một thẻ
+  it: Passa alla scheda aperta anche spostandosi all'interno di una scheda
+  pl: Przełączaj na otwartą kartę także przy przechodzeniu w obrębie karty
+  uk: Переходити на відкриту вкладку й під час переміщення в межах вкладки
 settings.double_click_closes_tab:
   en: Double-click a tab to close it
   zh-TW: 按兩下分頁即可關閉

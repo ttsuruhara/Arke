@@ -3079,7 +3079,7 @@ impl Explorer {
             return;
         };
         match rename.open.filter(|_| done) {
-            Some(true) => self.navigate(rename.to, arke_core::NavKind::New, cx),
+            Some(true) => self.move_to(rename.to, Vec::new(), cx),
             Some(false) => self.open_file(rename.to, cx),
             None => {}
         }

@@ -211,6 +211,51 @@ impl Workspace {
             .is_some_and(|g| g.0.read(cx).settings.one_tab_per_folder)
     }
 
+    /// Fork: moving within a tab switches to a tab already on the folder too. Only adds to
+    /// [`Self::one_tab_per_folder`].
+    pub(crate) fn one_tab_on_move(cx: &App) -> bool {
+        Self::one_tab_per_folder(cx)
+            && cx
+                .try_global::<crate::settings::GlobalSettings>()
+                .is_some_and(|g| g.0.read(cx).settings.one_tab_on_move)
+    }
+
+    /// Fork: the active tab is about to move to `path`. With `one_tab_on_move`, another tab showing
+    /// it comes forward instead, with `select` selected there, and this one keeps its folder
+    /// (`docs/fork/one-tab-on-move.md`). Returns whether one did.
+    pub(super) fn switch_instead_of_moving(
+        &mut self,
+        path: &Path,
+        select: &[std::sync::Arc<str>],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !Self::one_tab_on_move(cx) {
+            return false;
+        }
+        // Sides browsed in step move together. A folder this side is on already (a page over it
+        // may be what is shown) needs no other tab.
+        let tab = &self.tabs[self.active];
+        let in_step = tab.is_split() && tab.synced;
+        let here = self
+            .active_view()
+            .read(cx)
+            .display_path()
+            .is_some_and(|here| crate::explorer::same_folder(here, path));
+        if in_step || here {
+            return false;
+        }
+        let Some((tab, pane)) = self.tab_showing_but(Some(self.active), path, cx) else {
+            return false;
+        };
+        let view = self.tabs[tab].panes[pane].view.clone();
+        self.leave_home_for(&view, window, cx);
+        if !select.is_empty() {
+            view.update(cx, |e, cx| e.select_in_folder(path, select.to_vec(), cx));
+        }
+        true
+    }
+
     fn double_click_closes_tab(cx: &App) -> bool {
         cx.try_global::<crate::settings::GlobalSettings>()
             .is_some_and(|g| g.0.read(cx).settings.double_click_closes_tab)
@@ -247,7 +292,15 @@ impl Workspace {
 
     /// The tab (and side of it) showing `path`, with no page over it.
     pub(crate) fn tab_showing(&self, path: &Path, cx: &App) -> Option<(usize, usize)> {
+        self.tab_showing_but(None, path, cx)
+    }
+
+    /// [`Self::tab_showing`], leaving out tab `but`.
+    fn tab_showing_but(&self, but: Option<usize>, path: &Path, cx: &App) -> Option<(usize, usize)> {
         self.tabs.iter().enumerate().find_map(|(t, tab)| {
+            if Some(t) == but {
+                return None;
+            }
             tab.panes
                 .iter()
                 .position(|pane| {
@@ -926,6 +979,9 @@ impl Workspace {
         // A pinned tab keeps what it shows, a page over it included: another folder opens beside it.
         if self.active_pinned_elsewhere(&path, cx) {
             self.open_child_tab(self.active, path, true, window, cx);
+            return;
+        }
+        if self.switch_instead_of_moving(&path, &[], window, cx) {
             return;
         }
         // A page over the tab gives way, even when the folder clicked is the one under it (#98);

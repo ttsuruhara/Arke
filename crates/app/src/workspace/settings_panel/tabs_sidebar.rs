@@ -64,6 +64,18 @@ pub(super) fn one_tab_per_folder(p: &Page<'_>, _: &mut Context<SettingsPanel>) -
     )
 }
 
+/// Fork: under [`one_tab_per_folder`], which it adds to: dimmed while that is off
+/// (`docs/fork/one-tab-on-move.md`).
+pub(super) fn one_tab_on_move(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    let row = sub_row(
+        t!("settings.one_tab_on_move"),
+        switch("one-tab-on-move", p.s.one_tab_on_move, |st| {
+            st.one_tab_on_move = !st.one_tab_on_move;
+        }),
+    );
+    needs(p.s.one_tab_per_folder, row)
+}
+
 /// `name` for a choice that opens Home, or what opens instead while Home is off (`home`).
 fn opens_home(home: bool, name: Cow<'static, str>) -> Cow<'static, str> {
     if home {

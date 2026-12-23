@@ -404,7 +404,7 @@ impl Explorer {
 
     fn open_targets(&mut self, targets: &[(PathBuf, bool)], cx: &mut Context<Self>) {
         if let [(path, true)] = targets {
-            self.navigate(path.clone(), arke_core::NavKind::New, cx);
+            self.move_to(path.clone(), Vec::new(), cx);
             return;
         }
         // Multiple selection: open all files at once (#747). Only one folder could be entered,

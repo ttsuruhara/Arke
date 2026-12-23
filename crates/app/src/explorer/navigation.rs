@@ -171,6 +171,25 @@ impl Explorer {
         self.go_to(path, kind, select, cx);
     }
 
+    /// Fork: [`Self::navigate_selecting_all`] to another folder for a move the user asked for in
+    /// this tab. With `one_tab_on_move` on, a tab already showing the folder comes forward instead,
+    /// which the workspace decides, as for a pinned tab (`docs/fork/one-tab-on-move.md`). Moves
+    /// that must happen here (Back, a tab restored, a folder that is gone) call `navigate`.
+    pub(crate) fn move_to(&mut self, path: PathBuf, select: Vec<Arc<str>>, cx: &mut Context<Self>) {
+        let path = arke_core::site::canonical(path);
+        let stays = self.locked_elsewhere(&path)
+            || self
+                .display_path()
+                .is_some_and(|here| same_folder(here, &path));
+        if stays || !crate::workspace::Workspace::one_tab_on_move(cx) {
+            self.navigate_selecting_all(path, NavKind::New, select, cx);
+            return;
+        }
+        // As any move does; the tab may be left behind with it open.
+        self.close_quick_look(cx);
+        cx.emit(ExplorerEvent::MoveTo { path, select });
+    }
+
     /// The pane keeps its folder and `path` is another one.
     pub(super) fn locked_elsewhere(&self, path: &Path) -> bool {
         self.keeps_folder()
@@ -889,13 +908,23 @@ impl Explorer {
     }
 
     pub(crate) fn go_up(&mut self, _: &GoUp, _: &mut Window, cx: &mut Context<Self>) {
+        self.step_up(false, cx);
+    }
+
+    /// [`Self::go_up`]. Fork: `browsing` the columns with the arrow keys stays in this tab, even
+    /// with another one on the parent ([`Self::move_to`]).
+    pub(super) fn step_up(&mut self, browsing: bool, cx: &mut Context<Self>) {
         let Some(here) = self.display_path().map(Path::to_path_buf) else {
             return;
         };
         if let Some(parent) = arke_core::path::parent(&here) {
             // From a share root (`\\server\docs`) up to the server: select the share.
             let came_from = arke_core::path::leaf_name(&here).map(Arc::from);
-            self.navigate_selecting(parent, NavKind::New, came_from, cx);
+            if browsing {
+                self.navigate_selecting(parent, NavKind::New, came_from, cx);
+            } else {
+                self.move_to(parent, came_from.into_iter().collect(), cx);
+            }
         } else if is_drive_root(&here) {
             // A drive's root has no folder above it: Home lists the drives (#878).
             cx.emit(ExplorerEvent::UpToHome(here));

@@ -1190,6 +1190,16 @@ pub(super) static ROWS: &[Row] = &[
         tabs_sidebar::one_tab_per_folder,
     )
     .holds(on_off!(one_tab_per_folder)),
+    // On the card above (fork).
+    Row::new(
+        (P::TabsWindows, G::Tabs, 25),
+        "one-tab-on-move",
+        "settings.one_tab_on_move",
+        tabs_sidebar::one_tab_on_move,
+    )
+    .sub()
+    .words(&["duplicate", "switch"])
+    .holds(on_off!(one_tab_on_move)),
     Row::new(
         (P::TabsWindows, G::Tabs, 30),
         "new-tab",

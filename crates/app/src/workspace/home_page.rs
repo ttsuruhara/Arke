@@ -538,18 +538,28 @@ impl Workspace {
             else {
                 return false;
             };
-            if let Some(page) = self.take_home_here() {
-                self.dismiss_page(&page.owner, window, cx);
-            }
-            if let Some((tab, pane)) = self.locate(&view) {
-                self.activate_pane(tab, pane, window, cx);
-            }
+            self.leave_home_for(&view, window, cx);
         }
         if !select.is_empty() {
             self.active_view()
                 .update(cx, |e, cx| e.select_in_folder(&folder, select, cx));
         }
         true
+    }
+
+    /// The tab with `view` comes forward, and Home over the tab left gives way.
+    pub(super) fn leave_home_for(
+        &mut self,
+        view: &Entity<crate::explorer::Explorer>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(page) = self.take_home_here() {
+            self.dismiss_page(&page.owner, window, cx);
+        }
+        if let Some((tab, pane)) = self.locate(view) {
+            self.activate_pane(tab, pane, window, cx);
+        }
     }
 
     /// Home was turned off: the tabs that show it show the folder under it, and Back and Forward

@@ -160,7 +160,7 @@ impl Workspace {
                 self.close_recycle(window, cx);
                 let path = path.clone();
                 self.active_view().update(cx, |explorer, cx| {
-                    explorer.navigate(path, arke_core::NavKind::New, cx);
+                    explorer.move_to(path, Vec::new(), cx);
                 });
             }
         }

@@ -28,7 +28,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use arke_core::NavKind;
 use arke_core::archive_path::ArchivePath;
 use arke_core::entry::Entry;
 use arke_core::filetype::FileKind;
@@ -718,7 +717,7 @@ impl Explorer {
         if self.path_bar.on_home() {
             cx.emit(ExplorerEvent::PathFromHome(target));
         } else {
-            self.navigate(target, NavKind::New, cx);
+            self.move_to(target, Vec::new(), cx);
         }
     }
 
@@ -1990,7 +1989,7 @@ fn crumb_piece(
                         activate: e.modifiers().shift,
                     });
                 } else {
-                    this.navigate(target.clone(), NavKind::New, cx);
+                    this.move_to(target.clone(), Vec::new(), cx);
                 }
             }
         }))

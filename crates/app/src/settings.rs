@@ -1003,6 +1003,10 @@ pub(crate) struct Settings {
     pub(crate) tab_strip_place: TabStripPlace,
     /// Opening a folder in a new tab switches to a tab already showing it instead.
     pub(crate) one_tab_per_folder: bool,
+    /// Fork: with [`Self::one_tab_per_folder`], moving within a tab (a folder opened from the
+    /// list, the path bar, Up...) switches to a tab already showing the folder too
+    /// (`docs/fork/one-tab-on-move.md`). Off by default.
+    pub(crate) one_tab_on_move: bool,
     /// Fork: a plain click on a folder in the sidebar opens it in a new tab in front, and
     /// Ctrl+click in the active tab (`docs/fork/sidebar-click-new-tab.md`). Off by default.
     pub(crate) sidebar_click_new_tab: bool,
@@ -1415,6 +1419,7 @@ impl Default for Settings {
             tab_layout: TabLayout::default(),
             tab_strip_place: TabStripPlace::default(),
             one_tab_per_folder: true,
+            one_tab_on_move: false,
             sidebar_click_new_tab: false,
             double_click_closes_tab: false,
             new_tab: NewTabAction::default(),
@@ -4023,6 +4028,21 @@ mod tests {
         };
         let back: Settings = serde_json::from_str(&serde_json::to_string(&off).unwrap()).unwrap();
         assert!(!back.status_chip);
+    }
+
+    /// Fork: switching to the open tab when moving within one is off by default, also in a
+    /// settings file from before it, and turned on it stays on.
+    #[test]
+    fn moving_within_a_tab_switches_only_when_turned_on() {
+        assert!(!Settings::default().one_tab_on_move);
+        let old: Settings = serde_json::from_str(r#"{"one_tab_per_folder": true}"#).unwrap();
+        assert!(old.one_tab_per_folder && !old.one_tab_on_move);
+        let on = Settings {
+            one_tab_on_move: true,
+            ..Settings::default()
+        };
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&on).unwrap()).unwrap();
+        assert!(back.one_tab_on_move);
     }
 
     /// Fork: opening sidebar folders in a new tab on a click is off by default, also in a

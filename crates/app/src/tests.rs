@@ -80,6 +80,7 @@ mod menu_customize;
 mod menu_parts;
 mod motion;
 mod notice_timeout;
+mod one_tab_on_move;
 mod op_pause;
 mod open_ahead;
 mod open_many;

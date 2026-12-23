@@ -744,6 +744,12 @@ pub(crate) enum ExplorerEvent {
         path: PathBuf,
         select: Vec<Arc<str>>,
     },
+    /// Fork: the user moves this tab to `path` with `one_tab_on_move` on: a tab already showing
+    /// it comes forward instead, with `select` selected there ([`Explorer::move_to`]).
+    MoveTo {
+        path: PathBuf,
+        select: Vec<Arc<str>>,
+    },
     /// "Open file location in new tab" on search results (#487, #695): each folder opens in a
     /// tab of its own, with the hits of the selection that are in it selected. The first
     /// comes to the front.

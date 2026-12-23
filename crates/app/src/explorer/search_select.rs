@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use arke_core::{Entry, NavKind, SearchHit, SearchResults, Selection};
+use arke_core::{Entry, SearchHit, SearchResults, Selection};
 use gpui::{Bounds, Context, Modifiers, Pixels, ScrollStrategy, point, px};
 
 use super::Explorer;
@@ -585,7 +585,7 @@ impl Explorer {
     /// offers it for one hit; with several, the first one's folder).
     pub(super) fn open_selected_hit_location(&mut self, cx: &mut Context<Self>) {
         if let Some((dir, names)) = self.selected_hit_folders().into_iter().next() {
-            self.navigate_selecting_all(dir, NavKind::New, names, cx);
+            self.move_to(dir, names, cx);
         }
     }
 
@@ -611,12 +611,7 @@ impl Explorer {
         };
         let path = root.join(&*hit.rel);
         if let Some(parent) = path.parent() {
-            self.navigate_selecting(
-                parent.to_path_buf(),
-                NavKind::New,
-                Some(Arc::clone(&hit.entry.name)),
-                cx,
-            );
+            self.move_to(parent.to_path_buf(), vec![Arc::clone(&hit.entry.name)], cx);
         }
     }
 }

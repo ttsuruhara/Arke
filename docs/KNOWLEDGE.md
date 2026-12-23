@@ -84,7 +84,9 @@ Git には特定のパスを取り込み対象から恒久的に外す機能が�
 別の場所なら `-PwshDir` でフォルダーを指定) を用意する。既存のサンドボックスがある場合は開始しない。
 `pwsh -NoProfile -File tools/sandbox-ui/Invoke-SandboxUiTest.ps1` でリリースビルドし、
 `-SkipPublish` を付けると既存の `target/release/arke.exe` を使う。
-`-GuestScript Run-SearchTermsTest.ps1` を付けると、フォルダーごとの検索語の記録と候補を実際のキー操作で確かめる。接続窓は起動後にサブ画面へ移す。
+`-GuestScript Run-SearchTermsTest.ps1` を付けると、フォルダーごとの検索語の記録と候補を実際のキー操作で確かめる。
+`-GuestScript Run-OneTabTest.ps1` は、タブの中の移動で開いているタブに切り替わることを確かめる。
+接続窓は起動後にサブ画面へ移す。
 
 ネットワーク・クリップボード・仮想 GPU を無効にし、ゲストだけで設定と見本フォルダーを作る。
 直接起動、シェルの関連付け、`explorer.exe` の起動を順に試し、タイトルとログを照合する。

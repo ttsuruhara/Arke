@@ -596,7 +596,7 @@ impl Explorer {
                     self.close_quick_look(cx);
                 }
                 if *is_dir {
-                    self.navigate(path.clone(), arke_core::NavKind::New, cx);
+                    self.move_to(path.clone(), Vec::new(), cx);
                 } else {
                     self.open_file(path.clone(), cx);
                 }
@@ -612,12 +612,7 @@ impl Explorer {
             PreviewEvent::EnterSelecting { dir, name } => {
                 // From Quick Look's folder list: it closes, the pane shows the folder.
                 self.close_quick_look(cx);
-                self.navigate_selecting(
-                    dir.clone(),
-                    arke_core::NavKind::New,
-                    Some(Arc::clone(name)),
-                    cx,
-                );
+                self.move_to(dir.clone(), vec![Arc::clone(name)], cx);
             }
             PreviewEvent::Step { forward } => self.look_step(*forward, cx),
             PreviewEvent::CloseLook => self.close_quick_look(cx),

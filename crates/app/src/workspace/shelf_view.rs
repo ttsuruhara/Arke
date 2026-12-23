@@ -104,7 +104,7 @@ impl Workspace {
             return;
         };
         self.active_view().update(cx, |e, cx| {
-            e.navigate_selecting(parent, arke_core::NavKind::New, Some(name.into()), cx);
+            e.move_to(parent, vec![name.into()], cx);
         });
         self.focus_active(window, cx);
     }

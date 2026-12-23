@@ -12,10 +12,10 @@ use super::enter::{EnterIn, as_folder, folder_shortcut_target, is_shortcut_file,
 use super::{
     AppEvent, CursorFirst, CursorLast, CursorLeft, CursorNext, CursorPrev, CursorRight, Escape,
     Explorer, ExplorerEvent, ExtendFirst, ExtendLast, ExtendLeft, ExtendNext, ExtendPageDown,
-    ExtendPageUp, ExtendPrev, ExtendRight, GoUp, InvertSelection, MoveLeft, MoveRight,
-    OpenInNewTab, OpenInSplit, OpenLocation, OpenSelected, SelectAll, SelectFirst, SelectLast,
-    SelectNext, SelectPageDown, SelectPageUp, SelectPrev, ShowProperties, SpacePreview, Step,
-    ToggleCursor, ViewColumns, ViewDetails, ViewMode, preview, spawn_thread,
+    ExtendPageUp, ExtendPrev, ExtendRight, InvertSelection, MoveLeft, MoveRight, OpenInNewTab,
+    OpenInSplit, OpenLocation, OpenSelected, SelectAll, SelectFirst, SelectLast, SelectNext,
+    SelectPageDown, SelectPageUp, SelectPrev, ShowProperties, SpacePreview, Step, ToggleCursor,
+    ViewColumns, ViewDetails, ViewMode, preview, spawn_thread,
 };
 use crate::press_guard::is_double_click;
 use crate::settings::Density;
@@ -239,7 +239,7 @@ impl Explorer {
             }
         } else if self.columns_active() {
             // Column view: Left goes up.
-            self.go_up(&GoUp, w, cx);
+            self.step_up(true, cx);
         }
     }
 
@@ -261,11 +261,11 @@ impl Explorer {
                 self.select_index(self.target(Step::Right, w), cx);
             }
         } else if self.columns_active()
-            && let Some(ix) = self.current_cursor()
-            && self.path_at(ix).is_some_and(|(_, is_dir)| is_dir)
+            && let Some((path, true)) = self.current_cursor().and_then(|ix| self.path_at(ix))
+            && !self.hold_open_for_rename(&path, true)
         {
-            // Column view: Right enters the folder.
-            self.open_index(ix, cx);
+            // Column view: Right enters the folder, always in this tab, as Left leaves it (fork).
+            self.navigate(path, NavKind::New, cx);
         }
     }
 
@@ -792,7 +792,7 @@ impl Explorer {
             return;
         }
         if is_dir {
-            self.navigate(path, NavKind::New, cx);
+            self.move_to(path, Vec::new(), cx);
         } else {
             self.open_file(path, cx);
         }

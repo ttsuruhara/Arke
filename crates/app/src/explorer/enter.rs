@@ -149,7 +149,7 @@ impl Explorer {
         if folders.len() > 1 {
             Self::enter_archives(folders, EnterIn::Tab { activate: true }, cx);
         } else if let Some(folder) = folders.pop() {
-            self.navigate(folder, NavKind::New, cx);
+            self.move_to(folder, Vec::new(), cx);
         }
     }
 
