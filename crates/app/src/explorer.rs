@@ -76,6 +76,7 @@ mod path_edit;
 pub(crate) mod photos;
 mod preview;
 mod reads;
+mod recent_searches;
 mod refresh_flash;
 pub(crate) mod restore_undo;
 #[cfg(test)]
@@ -1504,6 +1505,11 @@ impl Explorer {
                 }
             }),
             cx.subscribe_in(&filter_input, window, Self::on_filter_event),
+            // After the frame: what is recorded redraws the views that show it, and a change made
+            // while a frame is drawn asks for no other.
+            cx.on_blur(&filter_input.focus_handle(cx), window, |_, window, cx| {
+                cx.defer_in(window, Self::search_box_left);
+            }),
             // Quick Look is a transient overlay: switching to another window closes it, so it's
             // never found still open (and taking over clicks) on return.
             cx.observe_window_activation(window, |this, window, cx| {
@@ -1518,9 +1524,14 @@ impl Explorer {
         // The rest of the shared state the list draws from: the progress center (start, finish,
         // the periodic poll: the top bar's ring and overlay), Undo and Redo, the items cut to the
         // clipboard (drawn faded), the column widths, which a drag in any window changes, and
-        // folder sizes another tab found out of date.
+        // folder sizes another tab found out of date, and the searches used in each folder.
         subscriptions.extend(crate::redraw::follow(
-            Stores::OPS | Stores::UNDO | Stores::CUT | Stores::PREFS | Stores::SIZES,
+            Stores::OPS
+                | Stores::UNDO
+                | Stores::CUT
+                | Stores::PREFS
+                | Stores::SIZES
+                | Stores::FOLDER_SEARCHES,
             cx,
         ));
 

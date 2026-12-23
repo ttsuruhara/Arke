@@ -519,6 +519,38 @@ search.panel:
   it: Opzioni di ricerca
   pl: Opcje wyszukiwania
   uk: Параметри пошуку
+search.recent:
+  en: "Recent searches"
+  zh-TW: "最近的搜尋"
+  zh-CN: "最近的搜索"
+  de: "Letzte Suchen"
+  es: "Búsquedas recientes"
+  pt-BR: "Pesquisas recentes"
+  ja: "最近の検索"
+  ru: "Недавние запросы"
+  fr: "Recherches récentes"
+  ko: "최근 검색"
+  th: "การค้นหาล่าสุด"
+  vi: "Tìm kiếm gần đây"
+  it: "Ricerche recenti"
+  pl: "Ostatnie wyszukiwania"
+  uk: "Недавні пошуки"
+search.recent_remove:
+  en: "Remove %{name} from recent searches"
+  zh-TW: "從最近的搜尋移除 %{name}"
+  zh-CN: "从最近的搜索中移除 %{name}"
+  de: "%{name} aus den letzten Suchen entfernen"
+  es: "Quitar %{name} de las búsquedas recientes"
+  pt-BR: "Remover %{name} das pesquisas recentes"
+  ja: "最近の検索から %{name} を削除"
+  ru: "Удалить «%{name}» из недавних запросов"
+  fr: "Supprimer %{name} des recherches récentes"
+  ko: "최근 검색에서 %{name} 제거"
+  th: "เอา %{name} ออกจากการค้นหาล่าสุด"
+  vi: "Xóa %{name} khỏi tìm kiếm gần đây"
+  it: "Rimuovi %{name} dalle ricerche recenti"
+  pl: "Usuń %{name} z ostatnich wyszukiwań"
+  uk: "Вилучити %{name} з недавніх пошуків"
 search.in_place:
   en: "Search in %{place}"
   zh-TW: "在「%{place}」中搜尋"

@@ -16,7 +16,7 @@
 //! so open, open location, context menu and preview need no separate code.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -95,6 +95,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PanelItem {
     Scope(Scope),
+    /// A search used before in this folder, counted from the newest (`recent_searches.rs`).
+    Recent(usize),
     /// "This PC": live updates (background service).
     IndexService,
     /// "This PC": rebuild the index.
@@ -126,6 +128,8 @@ pub(super) struct SearchPanel {
     /// The scope strip collapses once typing starts so it doesn't cover the list. Alt+Down or
     /// the scope chip reopens it.
     pub(super) strip_open: bool,
+    /// How many recent searches fit in the window, as last drawn (`recent_searches.rs`).
+    pub(super) recent_room: Cell<usize>,
 }
 
 impl SearchPanel {
@@ -139,6 +143,7 @@ impl SearchPanel {
             geometry: Rc::default(),
             dismissed: false,
             strip_open: false,
+            recent_room: Cell::new(crate::folder_searches::MAX_SEARCHES),
         }
     }
 
@@ -518,6 +523,7 @@ impl Explorer {
                 rows.push(controls);
             }
         }
+        rows.extend((0..self.recent_searches(cx).len()).map(|ix| vec![PanelItem::Recent(ix)]));
         let mut filters: Vec<PanelItem> = super::filters::FACETS.map(PanelItem::Filter).to_vec();
         if self.any_filter() {
             filters.push(PanelItem::ClearFilters);
@@ -536,6 +542,13 @@ impl Explorer {
         }
         match at {
             PanelItem::ClearFilters => PanelItem::Filter(Facet::Date),
+            // The last one was removed: the one before it, if any is left.
+            PanelItem::Recent(_) => rows
+                .iter()
+                .flatten()
+                .rfind(|item| matches!(item, PanelItem::Recent(_)))
+                .copied()
+                .unwrap_or_else(|| PanelItem::Scope(self.scope())),
             _ => PanelItem::Scope(self.scope()),
         }
     }
@@ -623,6 +636,7 @@ impl Explorer {
         let rows = self.panel_rows(cx);
         match self.panel_at(&rows) {
             PanelItem::Scope(scope) => self.set_scope(scope, cx),
+            PanelItem::Recent(ix) => self.pick_recent(ix, window, cx),
             PanelItem::Filter(facet) => self.toggle_filter_menu(facet, true, window, cx),
             PanelItem::ClearFilters => {
                 self.clear_filters(window, cx);
@@ -660,12 +674,15 @@ impl Explorer {
         self.keep_filter_focus(window, cx);
     }
 
-    /// Delete on a filter removes it.
+    /// Delete on a filter or a recent search removes it.
     fn panel_clear(&mut self, _: &PanelClear, window: &mut Window, cx: &mut Context<Self>) {
-        if self.panel.menu.is_none()
-            && let PanelItem::Filter(facet) = self.panel.cursor
-        {
-            self.set_facet(facet, None, window, cx);
+        if self.panel.menu.is_some() {
+            return;
+        }
+        match self.panel_at(&self.panel_rows(cx)) {
+            PanelItem::Filter(facet) => self.set_facet(facet, None, window, cx),
+            PanelItem::Recent(ix) => self.forget_recent(ix, cx),
+            _ => {}
         }
     }
 
@@ -1402,6 +1419,7 @@ impl Explorer {
     ) -> AnyElement {
         let current = self.scope();
         let keyboard = self.panel.focus.is_focused(window);
+        self.fit_recent_searches(window);
         let rows = self.panel_rows(cx);
         // The keyboard position, while the panel has focus and no menu is open.
         let cursor = (keyboard && self.panel.menu.is_none()).then(|| self.panel_at(&rows));
@@ -1487,6 +1505,12 @@ impl Explorer {
                     .child(Self::scope_keys_row(keys))
                     .child(status),
             )
+            .children(self.render_recent_searches(
+                cursor,
+                panel_width(box_width) - theme::s_16() * 2.,
+                window,
+                cx,
+            ))
             .child(self.render_filter_section(cursor, cx))
             .child(footer)
             // Last, so it covers what is below its button.

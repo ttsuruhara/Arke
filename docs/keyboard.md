@@ -256,11 +256,11 @@ opens the path in the same tab, and Esc goes back to Home.
 | Space | After a filter typed in the box (`ext:pdf`, `size:>1mb`...), make it a token |
 | Esc | In the box, clear the text and its filter tokens |
 | Tab | From the box on to the file list, past the search panel |
-| Alt+Down, or Enter in the empty box | Into the search panel (scope and filters) |
+| Alt+Down, or Enter in the empty box | Into the search panel (scope, recent searches and filters) |
 | Tab, Shift+Tab | In the search panel: on to the file list, back to the box |
 | Up, Down, Left, Right, Home, End | Move inside the panel; the scopes are a radio group, Left and Right choose one |
 | Enter or Space | Use the row under the cursor |
-| Delete or Backspace | Remove the filter under the cursor |
+| Delete or Backspace | Remove the filter or recent search under the cursor |
 | Esc | Close an open menu, then the panel |
 
 The search box shows the filters as tokens before the text and the scope on its right; a box too narrow for every token shows one counting them. The [search syntax](search.md) has its own page.

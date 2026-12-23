@@ -93,6 +93,7 @@ const KNOWN: &[&str] = &[
     "arke.exe",
     "arke.log",
     "arke.old.log",
+    "folder_searches.json",
     "folder_views.json",
     "index.bin",
     "known_hosts",

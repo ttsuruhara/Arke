@@ -1460,6 +1460,16 @@ pub(super) static ROWS: &[Row] = &[
     .sub()
     .words(&["history", "recent", "palette", "privacy"])
     .holds(on_off!(remember_commands)),
+    // Fork: what was searched for in each folder.
+    Row::new(
+        (P::Search, G::Ranking, 40),
+        "remember-searches",
+        "settings.remember_searches",
+        search_page::remember_searches,
+    )
+    .sub()
+    .words(&["history", "recent", "privacy"])
+    .holds(plain!(remember_searches, |s| on_off(s.remember_searches.0))),
     // Context menu and keyboard shortcuts: the user's own lists.
     Row::new(
         (P::ContextMenu, G::Menu, 5),
