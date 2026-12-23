@@ -8,6 +8,7 @@
 
     1. README.md の「本家との違い」に、前回のビルドの日付以降の行が足されているか確かめる
     2. docs/fork/release-notes.md が前回から変わっていれば、その内容を説明文にする
+       (本家を取り込む前に書いたままなら、変わっていないものとみなす)
     3. 変わっていなければ、README.md に足された行から説明文を作る。ただし本家を取り込んだときは
        本家の主な変更が抜けるので止める
     4. 前回からの変更一覧、本家を取り込んだときは変更履歴、最後に個人用ビルドの断り書きを付ける
@@ -89,10 +90,12 @@ function Get-ArkeVersion([string]$Commit) {
     $Matches[1]
 }
 
-function Get-WrittenNotes([string]$Previous) {
+function Get-WrittenNotes([string]$Previous, [string]$Version) {
     # 前回から変わっていない説明文は前回の分なので使わない
     $text = Get-FileAt 'HEAD' $NotesPath
     if ($text -eq (Get-FileAt $Previous $NotesPath)) { return '' }
+    # 本家を取り込む前に書いた説明文も、取り込んだ変更が抜けているので使わない
+    if ((Get-ArkeVersion (Invoke-Git log -1 --format=%H HEAD -- $NotesPath)) -ne $Version) { return '' }
     ($text -replace '(?s)<!--.*?-->', '').Trim()
 }
 
@@ -147,14 +150,14 @@ $newRows = @(Get-DifferenceRows (Get-FileAt 'HEAD' 'README.md') |
         Where-Object { $_.Date -ge $previousDate -and $_.Line -notin $oldLines })
 $version = Get-ArkeVersion 'HEAD'
 $imported = $version -ne (Get-ArkeVersion $previous)
-$written = Get-WrittenNotes $previous
+$written = Get-WrittenNotes $previous $version
 
 $problems = @()
 if ($newRows.Count -eq 0) {
     $problems += "README.md の「本家との違い」に、$previous より後の行がありません。変更した日の行を足してください"
 }
 if ($imported -and -not $written) {
-    $problems += "本家 $version を取り込んでいますが、$NotesPath が前回のままです。本家の主な変更を日本語で書いてください"
+    $problems += "本家 $version を取り込んでいますが、$NotesPath を取り込んだあとに書き直していません。本家の主な変更を日本語で書いてください"
 }
 $problems | ForEach-Object { Write-Problem $_ }
 if ($problems.Count -gt 0 -and -not $Force) {
