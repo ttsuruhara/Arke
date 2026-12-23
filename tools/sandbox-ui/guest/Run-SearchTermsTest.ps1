@@ -100,7 +100,7 @@ try {
         Assert-Searches 'alphabet'
     }
     Invoke-Step 'Escと0件は記録しない' {
-        Send-Keys '{ESC}'; Send-Keys '^f'; Send-Keys 'gam'; Send-Keys '{ESC}'
+        Send-Keys '{ESC}'; Send-Keys '^f'; Send-Keys 'gamma'; Send-Keys '{ESC}'
         Send-Keys '^f'; Send-Keys 'zzz'; Send-Keys '{TAB}'; Start-Sleep -Milliseconds 800
         Assert-Searches 'alphabet'
     }
