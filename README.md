@@ -57,6 +57,8 @@ Arke そのものの説明・機能・ダウンロード・FAQ は本家の
 
 | 日付 | 変更 |
 |---|---|
+| 2026-12-23 | 個人ビルドのリリースに、[docs/fork/release-notes.md](docs/fork/release-notes.md) の日本語の説明文が自動で載るようにした。この表に新しい行が無いときや、本家を取り込んだのに説明文が前回のままのときは、ビルドの前に止まる。リリースを作らずに説明文だけ確かめることもできる |
+| 2026-12-23 | [tools/merge-upstream.ps1](tools/merge-upstream.ps1) で本家を取り込むと、「機能」の表に取り込んだ日の行が自動で入るようにした |
 | 2026-12-19 | 本家と区別できるように、GitHub Actions の [ci.yml](.github/workflows/ci.yml) の表示名を `ci` から `personal ci` に変更した |
 | 2026-12-19 | 本家 0.14.0 で入った [top-requests.yml](.github/workflows/top-requests.yml) の2時間ごとの定期実行を外した。手動実行では動く |
 | 2026-12-19 | 終了監視を登録できないプロセスの整理を確かめるテストを、本家 0.14.0 の取り込みで、修正と一緒に本家の実装へ置き換えて外した |
@@ -88,7 +90,19 @@ pwsh tools/merge-upstream.ps1
 `-Ref upstream/main` と明示したときだけ取り込みます。
 
 マージでは、この README と CLAUDE.md はフォークの版を残し、翻訳版の README は取り込まずに削除します。
-それ以外で競合したときは、マージを途中で止めて知らせます。
+それ以外で競合したときは、マージを途中で止めて知らせます。上の「機能」の表には、取り込んだ日の行が
+自動で入ります。
+
+## 個人ビルド
+
+1. 上の「本家との違い」に行を足し、[docs/fork/release-notes.md](docs/fork/release-notes.md) に
+   リリースの説明文を日本語で書いて push します。
+2. [Actions の personal build](https://github.com/ttsuruhara/Arke/actions/workflows/personal-build.yml) で
+   「Run workflow」を押し、ブランチを選んで実行します。
+
+「説明文だけ確かめる」にチェックを入れると、ビルドもリリースもせずに、載る文を実行結果のページに出します。
+「本家との違い」に新しい行が無いときや、本家を取り込んだのに説明文が前回のままのときは、ビルドの前に止まります。
+説明文を書き直していなければ、「本家との違い」に足した行がそのまま載ります。
 
 ## ソースからのビルド
 

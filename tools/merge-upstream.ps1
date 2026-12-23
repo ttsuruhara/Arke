@@ -6,7 +6,8 @@
 .DESCRIPTION
     1. upstream をタグごと取得し、-Ref をコミットせずにマージする。-Ref を省くと、本家の main に
        含まれる最新の正式リリースのタグ(vX.Y.Z。-rc.1 などのプレリリースは除く)を使う
-    2. README.md と CLAUDE.md はこのブランチの版に戻す(本家の変更は取り込まない)
+    2. README.md と CLAUDE.md はこのブランチの版に戻し(本家の変更は取り込まない)、README.md の
+       「本家との違い」に取り込んだ日の行を足す
     3. ルートの翻訳版 README(README.*.md)は、本家で更新されても新しく足されても削除する
     4. ほかに競合が無ければマージをコミットする。残っていれば一覧を出して止める
        (解消して git commit するか、git merge --abort で取り消す)
@@ -86,6 +87,30 @@ function Restore-ForkFiles {
     Invoke-Git checkout HEAD -- @ForkFiles | Out-Null
 }
 
+function Add-ImportRow {
+    # README の「機能」の表の先頭に、取り込んだ日(日本時間)の行を足す
+    $name = $Ref -match '^v\d' ? $Ref.Substring(1) : "の $Ref($(Invoke-Git rev-parse --short $target))"
+    $today = [DateTimeOffset]::UtcNow.ToOffset([timespan]::FromHours(9)).ToString('yyyy-MM-dd')
+    $path = Join-Path (Get-Location) 'README.md'
+    $readme = [System.IO.File]::ReadAllText($path)
+    $header = [regex]::Match($readme, '(?m)^### 機能\r?\n\r?\n\| 日付 \| 変更 \|(\r?\n)\|---\|---\|\r?\n')
+    if (-not $header.Success) {
+        Write-Warning 'README.md に「機能」の表が見つからないため、取り込みの行を足せませんでした'
+        return
+    }
+    $row = "| $today | 本家 $name を取り込んだ |$($header.Groups[1].Value)"
+    [System.IO.File]::WriteAllText($path, $readme.Insert($header.Index + $header.Length, $row))
+    Invoke-Git add -- README.md | Out-Null
+}
+
+function Write-NextSteps {
+    Write-Host @'
+個人ビルドの前に、日本語で書いてください:
+  - README.md の「本家との違い」: 足した行に、フォーク独自の機能で変わった点を書き足す(無ければそのまま)
+  - docs/fork/release-notes.md: リリースに載せる説明文を、今回の主な変更に書き直す
+'@
+}
+
 Set-Location (Invoke-Git rev-parse --show-toplevel)
 Assert-ReadyToMerge
 
@@ -112,6 +137,7 @@ if (-not (Test-Path (Join-Path (Invoke-Git rev-parse --git-dir) 'MERGE_HEAD'))) 
 }
 
 Restore-ForkFiles
+Add-ImportRow
 Remove-TranslatedReadmes
 
 # 関数の戻り値は空だと $null になるため、配列に包んで数える
@@ -119,8 +145,10 @@ $conflicts = @(Get-UnmergedPaths)
 if ($conflicts.Count -gt 0) {
     Write-Warning "README と CLAUDE.md 以外で競合しています。解消して git commit するか、git merge --abort で取り消してください:"
     $conflicts | ForEach-Object { Write-Warning "  $_" }
+    Write-NextSteps
     exit 1
 }
 
 Invoke-Git commit --no-edit | Out-Null
 Write-Host "$Ref をマージしました: $(Invoke-Git log -1 --format='%h %s')"
+Write-NextSteps
