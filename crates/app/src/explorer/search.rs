@@ -46,6 +46,9 @@ pub(crate) struct Search {
     pub(super) gone: Vec<PathBuf>,
     /// The keyboard cursor in the results.
     pub(crate) cursor: Option<usize>,
+    /// The search in the box as the folder's searches newly got it, until the box is empty: typed
+    /// on, the longer one takes its place (`recent_searches.rs`).
+    pub(super) noted: Option<String>,
     /// The results list's scroll position.
     pub(super) scroll: UniformListScrollHandle,
 }
@@ -64,6 +67,7 @@ impl Search {
             relevance: None,
             gone: Vec::new(),
             cursor: None,
+            noted: None,
             scroll: UniformListScrollHandle::new(),
         }
     }

@@ -1805,6 +1805,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "whether the low-memory watch has started; never drawn",
     ),
     (
+        "folder_searches.rs GlobalFolderSearches",
+        "holds the FolderSearchStore entity, which views follow",
+    ),
+    (
         "folder_views.rs GlobalFolderViews",
         "holds the FolderViewStore entity, which views follow",
     ),

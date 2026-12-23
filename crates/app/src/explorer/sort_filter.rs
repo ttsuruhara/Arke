@@ -445,6 +445,8 @@ impl Explorer {
                 }
                 .unwrap_or(0);
                 if ix < self.list_len() {
+                    // Before it opens: a folder takes the search with it.
+                    self.note_search(cx);
                     // A folder opens in the list: the cursor goes there, as with a click, so the
                     // search box doesn't stay focused and pop its options open (#76). So may a
                     // shortcut, which opens its folder here too.
@@ -475,6 +477,9 @@ impl Explorer {
     }
 
     pub(super) fn on_query_changed(&mut self, cx: &mut Context<Self>) {
+        if self.query.is_empty() {
+            self.search.noted = None;
+        }
         // The first character: the scope chosen with the box empty starts searching (#795).
         if let Some(scope) = self.search.waiting
             && !self.nothing_to_search()
@@ -502,6 +507,7 @@ impl Explorer {
                 .update(cx, |input, cx| input.set_text("", cx));
         }
         self.query.clear();
+        self.search.noted = None;
         self.filter_terms.clear();
         // A scope still waiting for the first character goes too, with its "Search in this
         // folder" root.

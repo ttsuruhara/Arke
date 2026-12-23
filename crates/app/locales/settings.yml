@@ -4037,6 +4037,38 @@ settings.remember_commands_desc:
   it: La tavolozza dei comandi li elenca per primi; da disattivato non viene memorizzato nulla di nuovo
   pl: Paleta poleceń pokazuje je na początku; po wyłączeniu nic nowego nie jest zapisywane
   uk: Палітра команд показує їх першими; поки вимкнено, нове не зберігається
+settings.remember_searches:
+  en: "Remember searches in each folder"
+  zh-TW: "記住各資料夾的搜尋字詞"
+  zh-CN: "记住各文件夹的搜索词"
+  de: "Suchen je Ordner merken"
+  es: "Recordar las búsquedas de cada carpeta"
+  pt-BR: "Lembrar as pesquisas de cada pasta"
+  ja: "フォルダーごとの検索語を記憶"
+  ru: "Запоминать запросы для каждой папки"
+  fr: "Mémoriser les recherches de chaque dossier"
+  ko: "폴더별 검색어 기억"
+  th: "จำคำค้นหาของแต่ละโฟลเดอร์"
+  vi: "Ghi nhớ tìm kiếm trong từng thư mục"
+  it: "Ricorda le ricerche di ogni cartella"
+  pl: "Zapamiętuj wyszukiwania w każdym folderze"
+  uk: "Запам’ятовувати пошуки в кожній папці"
+settings.remember_searches_desc:
+  en: "The empty search box offers them again in the same folder; nothing is kept or shown while off"
+  zh-TW: "在同一資料夾中，搜尋方塊空白時會再次列出；關閉後不記錄也不顯示"
+  zh-CN: "在同一文件夹中，搜索框为空时会再次列出；关闭后不记录也不显示"
+  de: "Das leere Suchfeld bietet sie im selben Ordner wieder an; solange es aus ist, wird nichts gespeichert oder angezeigt"
+  es: "El cuadro de búsqueda vacío vuelve a ofrecerlas en la misma carpeta; mientras esté desactivado no se guarda ni se muestra nada"
+  pt-BR: "A caixa de pesquisa vazia volta a oferecê-las na mesma pasta; nada é guardado nem mostrado enquanto estiver desligado"
+  ja: "同じフォルダーで検索ボックスが空のときに候補として表示されます。オフの間は記録も表示もしません"
+  ru: "Пустое поле поиска снова предлагает их в той же папке; пока выключено, ничего не сохраняется и не показывается"
+  fr: "Le champ de recherche vide les propose à nouveau dans le même dossier ; rien n'est conservé ni affiché tant que c'est désactivé"
+  ko: "같은 폴더에서 검색 상자가 비어 있을 때 다시 표시됩니다. 끄면 기록하지도 표시하지도 않습니다"
+  th: "ช่องค้นหาที่ว่างจะเสนอคำเหล่านี้อีกครั้งในโฟลเดอร์เดิม จะไม่เก็บหรือแสดงขณะที่ปิดอยู่"
+  vi: "Ô tìm kiếm trống sẽ gợi ý lại chúng trong cùng thư mục; khi tắt sẽ không lưu hay hiển thị gì"
+  it: "La casella di ricerca vuota le propone di nuovo nella stessa cartella; da disattivato non viene memorizzato né mostrato nulla"
+  pl: "Puste pole wyszukiwania proponuje je ponownie w tym samym folderze; po wyłączeniu nic nie jest zapisywane ani pokazywane"
+  uk: "Порожнє поле пошуку знову пропонує їх у тій самій папці; поки вимкнено, нічого не зберігається й не показується"
 settings.search_history_clear:
   en: "Clear history"
   zh-TW: "清除記錄"

@@ -83,7 +83,8 @@ Git には特定のパスを取り込み対象から恒久的に外す機能が�
 `wsb` CLI と、展開済みの zip 版 PowerShell 7 (`%USERPROFILE%\.sandbox-tools\PowerShell-7\pwsh.exe`、
 別の場所なら `-PwshDir` でフォルダーを指定) を用意する。既存のサンドボックスがある場合は開始しない。
 `pwsh -NoProfile -File tools/sandbox-ui/Invoke-SandboxUiTest.ps1` でリリースビルドし、
-`-SkipPublish` を付けると既存の `target/release/arke.exe` を使う。接続窓は起動後にサブ画面へ移す。
+`-SkipPublish` を付けると既存の `target/release/arke.exe` を使う。
+`-GuestScript Run-SearchTermsTest.ps1` を付けると、フォルダーごとの検索語の記録と候補を実際のキー操作で確かめる。接続窓は起動後にサブ画面へ移す。
 
 ネットワーク・クリップボード・仮想 GPU を無効にし、ゲストだけで設定と見本フォルダーを作る。
 直接起動、シェルの関連付け、`explorer.exe` の起動を順に試し、タイトルとログを照合する。
@@ -129,6 +130,13 @@ Git には特定のパスを取り込み対象から恒久的に外す機能が�
 の中で入力欄の文字を書き換えても、次にキーを押すまで古い文字が画面に残る。リスナーの中でフォーカス
 を動かす場合は gpui が描き直すので起きない(`place_rename.rs`)。状態を変えるだけなら
 `cx.defer_in(window, …)` で描画の後に回す(設定パネルの隠しファイル色のカラーコード欄)。
+
+### 検索パネルは高くなると上へずれて検索ボックスを覆う
+
+検索パネルは `snap_to_window_with_margin` で置くので、下に収まらない高さになると上へずれ、入力中の
+検索ボックスを隠す(760×560 のウィンドウで「最近の検索」5件を出して起きた)。パネルに行を足すときは
+最小のウィンドウ(720×480)で確かめる。候補の件数は `recent_searches.rs` の `fit_recent_searches` が
+ウィンドウの高さから決めるので、ほかの節の高さを変えたら `panel_height` も直す。
 
 ### 設定の lenient は型の既定値へ戻すので、既定がオンの bool は専用の型にする
 

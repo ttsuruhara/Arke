@@ -59,6 +59,9 @@ impl Stores {
     /// Folder sizes shown that went out of date (`SizesOutdated`, #1349).
     pub(crate) const SIZES: Self = Self(1 << 14);
 
+    /// What was searched for in each folder (`FolderSearchStore`).
+    pub(crate) const FOLDER_SEARCHES: Self = Self(1 << 15);
+
     const fn has(self, part: Self) -> bool {
         self.0 & part.0 == part.0
     }
@@ -101,6 +104,10 @@ pub(crate) fn follow<V: 'static>(stores: Stores, cx: &mut Context<V>) -> Vec<Sub
     if stores.has(Stores::SEARCH_HISTORY) {
         let history = crate::search_history::SearchHistory::global(cx);
         watch.push(cx.observe(&history, |_, _, cx| cx.notify()));
+    }
+    if stores.has(Stores::FOLDER_SEARCHES) {
+        let searches = crate::folder_searches::FolderSearchStore::global(cx);
+        watch.push(cx.observe(&searches, |_, _, cx| cx.notify()));
     }
     if stores.has(Stores::GLOBAL_SEARCH) {
         // Made at startup, before any window (`lib.rs`); without it (a benchmark, most tests)

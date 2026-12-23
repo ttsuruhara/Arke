@@ -96,6 +96,7 @@ mod external;
 mod favorite_icons;
 mod file_icons;
 mod finish_first;
+mod folder_searches;
 mod folder_views;
 mod follow_settings;
 mod frame_probe;
@@ -595,6 +596,15 @@ fn app_main(mut args: Args) {
                 None
             } else {
                 search_history::default_path()
+            },
+            cx,
+        );
+        // What was searched for in each folder; benchmarks keep it in memory only
+        folder_searches::FolderSearchStore::init(
+            if bench.is_some() {
+                None
+            } else {
+                folder_searches::default_path()
             },
             cx,
         );

@@ -136,6 +136,7 @@ pub(super) fn panel_name(item: crate::explorer::scope::PanelItem) -> String {
     match item {
         PanelItem::Scope(scope) => scope.label().into_owned(),
         PanelItem::Filter(facet) => filter_name(facet),
+        PanelItem::Recent(_) => panic!("a recent search goes by its text"),
         PanelItem::ClearFilters => t!("filter.clear_all").into_owned(),
         PanelItem::Contents => t!("filter.contents_tip").into_owned(),
         PanelItem::IndexService | PanelItem::IndexRebuild => {

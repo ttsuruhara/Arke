@@ -876,13 +876,15 @@ impl SettingsPanel {
             cx.notify();
         }));
         // What the pages show of the rest of the app: the update and the problem report (About),
-        // why the global shortcut isn't registered (Shortcuts), the search history and the index
-        // (Search), the views remembered per folder (Sorting).
+        // why the global shortcut isn't registered (Shortcuts), the search history, the
+        // searches remembered per folder and the index (Search), the views remembered per folder
+        // (Sorting).
         subscriptions.extend(crate::redraw::follow(
             Stores::UPDATE
                 | Stores::REPORT
                 | Stores::HOTKEY
                 | Stores::SEARCH_HISTORY
+                | Stores::FOLDER_SEARCHES
                 | Stores::GLOBAL_SEARCH
                 | Stores::FOLDER_VIEWS,
             cx,

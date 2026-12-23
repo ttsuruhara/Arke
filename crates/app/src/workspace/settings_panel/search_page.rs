@@ -565,6 +565,43 @@ pub(super) fn remember_commands(p: &Page<'_>, _: &mut Context<SettingsPanel>) ->
     )
 }
 
+/// "Remember searches": what each folder's search box offers again, with a way to forget it all
+/// (fork).
+pub(super) fn remember_searches(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    use crate::folder_searches::FolderSearchStore;
+    let clear = if FolderSearchStore::global(cx).read(cx).is_empty() {
+        history_empty()
+    } else {
+        text_button(
+            "clear-folder-searches",
+            t!("settings.search_history_clear"),
+            |_: &ClickEvent, _, cx: &mut App| {
+                FolderSearchStore::global(cx).update(cx, FolderSearchStore::clear);
+            },
+        )
+    };
+    sub_row_with(
+        t!("settings.remember_searches"),
+        Some(t!("settings.remember_searches_desc")),
+        two_controls(
+            clear,
+            theme::s_12(),
+            switch("remember-searches", p.s.remember_searches.0, |st| {
+                st.remember_searches.0 = !st.remember_searches.0;
+            }),
+        ),
+    )
+}
+
+/// In place of "Clear history" with nothing to clear.
+fn history_empty() -> AnyElement {
+    div()
+        .text_size(theme::fs_12())
+        .text_color(theme::text_subtle())
+        .child(readable(t!("settings.search_history_none").into_owned()))
+        .into_any_element()
+}
+
 /// Rows of one group drawn as one, with the group's hairlines between them.
 fn lines(rows: Vec<AnyElement>) -> AnyElement {
     div()
@@ -594,11 +631,7 @@ fn search_history_card(s: &Settings, cx: &mut App) -> AnyElement {
             },
         )
     } else {
-        div()
-            .text_size(theme::fs_12())
-            .text_color(theme::text_subtle())
-            .child(readable(t!("settings.search_history_none").into_owned()))
-            .into_any_element()
+        history_empty()
     };
     card(
         Icon::Sort,
