@@ -15,6 +15,9 @@
 param(
     # 既存の target/release/arke.exe をそのまま使う。
     [switch]$SkipPublish,
+    # guest フォルダーにある、ゲストで実行する確認手順。
+    [ValidateSet('Run-UiTest.ps1', 'Run-SearchTermsTest.ps1')]
+    [string]$GuestScript = 'Run-UiTest.ps1',
     # ゲストで使う PowerShell 7(zip 版を展開したフォルダー)。ゲストには 5.1 しか無いため、読み取り専用で割り当てて使う。
     [string]$PwshDir = (Join-Path $env:USERPROFILE '.sandbox-tools\PowerShell-7'),
     # 接続切れでログオンが進まないことがあるため、待ち続けずに打ち切る。
@@ -118,7 +121,7 @@ function Wait-Logon([string]$id) {
 }
 
 function Invoke-GuestTest([string]$id) {
-    $command = "$guestPwsh\pwsh.exe -NoProfile -ExecutionPolicy Bypass -File $guestTools\guest\Run-UiTest.ps1 -AppSource $guestApp -ExeName $exeName -SampleDir $guestTools\sample -OutDir $guestOut"
+    $command = "$guestPwsh\pwsh.exe -NoProfile -ExecutionPolicy Bypass -File $guestTools\guest\$GuestScript -AppSource $guestApp -ExeName $exeName -SampleDir $guestTools\sample -OutDir $guestOut"
     # wsb exec はゲストのプロセスが終わるまで戻らないため、別プロセスで動かして待つ時間に上限を付ける。
     $argumentLine = "exec --id $id -r ExistingLogin -c `"$command`""
     # wsb の出力(「次のプロセスはコード 0 で終了しました」など)は結果の表示に混ぜず、ログに残す。
