@@ -59,6 +59,7 @@ Arke そのものの説明・機能・ダウンロード・FAQ は本家の
 
 | 日付 | 変更 |
 |---|---|
+| 2026-12-23 | 普段使いの Arke を入れ替える [tools/deploy-personal.ps1](tools/deploy-personal.ps1) を追加した。プッシュ済みの main をビルドして手元の Arke を入れ替え、CI が成功したら同じコミットの個人ビルドのリリースも起動する。`-SkipRelease` で入れ替えだけにできる |
 | 2026-12-23 | 個人ビルドのリリースに、[docs/fork/release-notes.md](docs/fork/release-notes.md) の日本語の説明文が自動で載るようにした。この表に新しい行が無いときや、本家を取り込んだあとに説明文を書き直していないときは、ビルドの前に止まる。リリースを作らずに説明文だけ確かめることもできる |
 | 2026-12-23 | [tools/merge-upstream.ps1](tools/merge-upstream.ps1) で本家を取り込むと、「機能」の表に取り込んだ日の行が自動で入るようにした |
 | 2026-12-19 | 本家と区別できるように、GitHub Actions の [ci.yml](.github/workflows/ci.yml) の表示名を `ci` から `personal ci` に変更した |
