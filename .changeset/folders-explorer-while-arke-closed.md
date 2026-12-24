@@ -1,5 +1,6 @@
 ---
 default: minor
+area: settings
 ---
 
 With "Open folders in Arke" on, quitting Arke from the notification area (or any other way it quits) hands folders back to File Explorer until Arke starts again, so a folder opened while Arke isn't running opens in File Explorer instead of showing "Class not registered"

@@ -1,28 +1,31 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! A tab's side of the per-folder view memory (`folder_views.rs`).
 //!
 //! Rules, with "Remember view for each folder" on:
-//! - Opening a folder (new tab, back/forward, path bar, sidebar, double-click) shows its remembered
-//!   view, icon size and sort. Otherwise it takes the nearest remembered view above it (#905)
-//!   and, only with sort inheritance on, that view's sort. The rest follows Settings.
-//!   Refreshing changes nothing.
-//! - Grouping, where folders go and the Details columns are picked per folder too (#309, #478,
-//!   #732, #1020). Where folders go and the columns come from the folder, or the nearest folder
-//!   above it that picked them, or the settings. The grouping comes from the folder itself or
-//!   the settings, never from a folder above (#478). The setting "Group items", where folders go
-//!   and the columns in Settings stay the defaults of folders that never picked their own, and
-//!   reach them when changed.
-//! - Picking a view, sort, grouping, folder order or columns records it for the folder shown.
-//!   Leaving a folder records nothing.
+//! - Opening a folder (new tab, back/forward, path bar, sidebar, double-click) shows it as it was
+//!   left: view, icon size, sort, grouping (#478), where folders go (#309) and the Details columns
+//!   (#732, #1020). Refreshing changes nothing.
+//! - A folder never set shows the Settings defaults, and follows them when they change, unless a
+//!   folder above it has "Also apply to subfolders" checked (the Sort flyout, #2078, #2116): then it
+//!   takes all of these from the nearest one that has.
+//! - Picking a view, sort, grouping, folder order or columns records it for the folder shown, with
+//!   the rest as it is shown. Leaving a folder records nothing.
+//! - Checking the box records the folder as it is shown, so the ones inside get what is on
+//!   screen. Unchecked again, the folder keeps its view and the ones inside go back to the defaults.
 //! - Search results neither record nor apply: they aren't a folder.
 //! - Columns view is a way of browsing: moving to the parent, a subfolder, a sibling or a folder in
 //!   a level above that was on screen (what the columns themselves do) keeps the columns and the
 //!   sort instead of switching per folder.
-//! - Downloads, with no view of its own remembered, opens by Date modified, newest first, as in
-//!   File Explorer (found by its known folder, not its name). A view the user picked there always
-//!   wins.
-//! - A folder with no view of its own remembered that would open in Details opens in Icons when
-//!   its listing is mostly pictures and videos (#916), as File Explorer's Pictures and Videos
-//!   folders do. Decided once, from the listing that came anyway; a view picked there wins.
+//! - Downloads, with no view remembered for it, opens by Date modified, newest first, as in File
+//!   Explorer (found by its known folder, not its name). A view the user picked there, or in a
+//!   folder above it for its subfolders, always wins.
+//! - A folder with no view remembered for it that would open in Details opens in Icons when its
+//!   listing is mostly pictures and videos (#916), as File Explorer's Pictures and Videos folders
+//!   do. Decided once, from the listing that came anyway; a view picked there, or in a folder
+//!   above it for its subfolders, wins.
 //! - New defaults in Settings reach tabs showing a folder without a remembered view; remembered
 //!   folders keep theirs. "Reset folder views" puts tabs showing a remembered view back on the
 //!   defaults.
@@ -33,22 +36,14 @@
 use std::path::Path;
 
 use arke_core::{ListOptions, NavKind, SortColumn, SortSpec};
-use gpui::{Context, Entity};
+use gpui::{App, Context, Entity};
 
 use super::groups::Grouping;
 use super::{Explorer, IconSize, ViewMode};
-use crate::folder_views::{FolderView, FolderViewStore, Picked, Resolved, folder_key};
+use crate::folder_views::{FolderView, FolderViewStore, Picked, folder_key};
 use crate::prefs::FolderColumns;
 use crate::settings::{FolderOrder, Settings};
 use crate::shell::{KnownFolder, PlaceKind, Shell};
-
-/// Keep the parent's order available for a live change of the inheritance switch, even when
-/// the tab is using the default sort. An own view always keeps its order.
-#[derive(Clone, Copy, Debug)]
-enum Remembered {
-    Own,
-    Parent(SortSpec),
-}
 
 /// What a tab showed before a navigation applied the target's view, to put back if the target
 /// can't be opened.
@@ -57,7 +52,7 @@ struct Before {
     sort: SortSpec,
     view: ViewMode,
     icons: IconSize,
-    applied: Option<Remembered>,
+    applied: bool,
     downloads: bool,
     media: bool,
     picked: Picked,
@@ -97,9 +92,9 @@ pub(super) enum DefaultsPolicy {
 pub(super) struct State {
     /// The setting is on (and this isn't a benchmark, which must not be steered by saved views)
     enabled: bool,
-    /// Source of the current remembered view, independent of the sort switch.
-    applied: Option<Remembered>,
-    inherit_sort: bool,
+    /// The current sort and view came from, or were saved to, the memory for this folder (or a
+    /// folder above it)
+    applied: bool,
     /// The current sort is the Downloads default (newest first): nothing remembered or picked
     downloads: bool,
     /// The folder shows in icons because it is mostly pictures and videos (#916)
@@ -114,10 +109,11 @@ pub(super) struct State {
     /// Last seen default sort, view and icon size. Tabs still on the old defaults follow when
     /// settings change.
     defaults: Defaults,
-    /// Grouping, folder order and columns the folder shown has, its own or from a folder above
-    /// it; with the memory off, what the tab picked. `None` follows the settings.
+    /// Grouping, folder order and columns the tab shows, its folder's or from a folder above it;
+    /// with the memory off, what the tab picked. `None` follows the settings.
     picked: Picked,
-    /// The ones the folder shown picked itself: what recording it again keeps.
+    /// The ones that are the folder's: what recording it keeps. Others than `picked` while the
+    /// Columns view carries the tab's own through folders.
     own: Picked,
 }
 
@@ -125,16 +121,10 @@ pub(super) struct State {
 pub(super) type Defaults = (SortSpec, ViewMode, IconSize);
 
 impl State {
-    pub(super) const fn new(
-        enabled: bool,
-        inherit_sort: bool,
-        store: &FolderViewStore,
-        defaults: Defaults,
-    ) -> Self {
+    pub(super) const fn new(enabled: bool, store: &FolderViewStore, defaults: Defaults) -> Self {
         Self {
             enabled,
-            applied: None,
-            inherit_sort,
+            applied: false,
             downloads: false,
             media: false,
             media_check: false,
@@ -155,25 +145,8 @@ impl State {
     }
 
     /// Takes the Settings defaults `defaults`; returns the ones seen before when they differ.
-    pub(super) fn new_defaults(
-        &mut self,
-        defaults: Defaults,
-        inherit_sort: bool,
-    ) -> Option<Defaults> {
-        let switched = std::mem::replace(&mut self.inherit_sort, inherit_sort) != inherit_sort;
-        (defaults != self.defaults
-            || (switched && matches!(self.applied, Some(Remembered::Parent(_)))))
-        .then(|| std::mem::replace(&mut self.defaults, defaults))
-    }
-
-    /// Only the sort keys come from the parent or the defaults. Placement is handled separately.
-    pub(super) fn sort_for_view(&self, current: SortSpec) -> SortSpec {
-        match self.applied {
-            Some(Remembered::Parent(parent)) => {
-                parent_order(parent, self.defaults.0, self.inherit_sort)
-            }
-            _ => current,
-        }
+    pub(super) fn new_defaults(&mut self, defaults: Defaults) -> Option<Defaults> {
+        (defaults != self.defaults).then(|| std::mem::replace(&mut self.defaults, defaults))
     }
 
     /// How the folder shown is grouped: as it picked, or as the default in Settings (`default`)
@@ -193,17 +166,8 @@ impl State {
     }
 }
 
-fn parent_order(parent: SortSpec, default: SortSpec, inherit: bool) -> SortSpec {
-    if inherit {
-        parent
-    } else {
-        FolderOrder::of(&parent).apply(default)
-    }
-}
-
-/// The same sort decision for listing ahead and opening the folder in a tab.
-fn resolved_sort(r: Resolved, default: SortSpec, inherit: bool) -> (SortSpec, Remembered) {
-    let view = r.view;
+/// The sort `view` gives, with folders placed as it says, or as in `default`, the settings' sort.
+const fn spec_of(view: FolderView, default: SortSpec) -> SortSpec {
     let spec = SortSpec {
         column: view.column,
         ascending: view.ascending,
@@ -213,36 +177,28 @@ fn resolved_sort(r: Resolved, default: SortSpec, inherit: bool) -> (SortSpec, Re
         sections: None,
         group: None,
     };
-    let spec = r.picked.folders.map_or(spec, |order| order.apply(spec));
-    if r.own {
-        (spec, Remembered::Own)
-    } else {
-        (
-            parent_order(spec, default, inherit),
-            Remembered::Parent(spec),
-        )
+    match view.picked.folders {
+        Some(order) => order.apply(spec),
+        None => spec,
     }
 }
 
 /// The options a new pane lists the folder it opens on with, worked out before there is one
-/// ([`arke_core::ListAhead`]): `resolved` is what is remembered for the folder or above it
+/// ([`arke_core::ListAhead`]): `resolved` is what is remembered for the folder
 /// ([`FolderViewStore::resolve`]). Wrong here, the folder would be listed a second time, so it
 /// goes by the same rules as [`Explorer::take_resolved`] and `Explorer::list_sort`.
 pub(super) fn opening_options(
     settings: &Settings,
-    resolved: Option<Resolved>,
+    resolved: Option<FolderView>,
     shell: &dyn Shell,
 ) -> ListOptions {
     let default = settings.default_sort();
     let resolved = resolved.filter(|_| settings.remember_folder_views);
-    let (sort, view) = resolved.map_or((default, settings.default_view), |r| {
-        (
-            resolved_sort(r, default, settings.inherit_folder_sort).0,
-            r.view.view,
-        )
+    let (sort, view) = resolved.map_or((default, settings.default_view), |v| {
+        (spec_of(v, default), v.view)
     });
     let grouping = resolved
-        .and_then(|r| r.picked.group)
+        .and_then(|v| v.picked.group)
         .unwrap_or_else(|| settings.default_grouping());
     ListOptions {
         sort: super::sort_filter::grouped_sort(sort, view, grouping, shell),
@@ -303,9 +259,9 @@ impl Explorer {
         }
         let resolved = FolderViewStore::global(cx).update(cx, |s, _| s.resolve(target));
         if self.columns_move(target) {
-            // The columns keep the tab's view, sort and grouping; what the target picked for
-            // itself is still what recording it keeps.
-            self.folder_view.own = resolved.filter(|r| r.own).map_or_default(|r| r.view.picked);
+            // The columns keep the tab's view, sort and grouping; the target's own is still what
+            // recording it keeps.
+            self.folder_view.own = resolved.map_or_default(|v| v.picked);
             self.folder_view.media_check = false;
             return;
         }
@@ -317,51 +273,39 @@ impl Explorer {
         self.set_view_mode(view, cx);
     }
 
-    /// Takes in how `target` is to be shown (`resolved`, `None` when nothing is remembered there
-    /// or above it) and returns its sort, view and icon size. Downloads with nothing of its own
-    /// remembered keeps its own default sort over a view from above, as a folder type does.
+    /// Takes in how `target` is to be shown (`resolved`, `None` when nothing is remembered for it)
+    /// and returns its sort, view and icon size.
     fn take_resolved(
         &mut self,
         target: &Path,
-        resolved: Option<Resolved>,
+        resolved: Option<FolderView>,
     ) -> (SortSpec, ViewMode, IconSize) {
-        let own_view = resolved.is_some_and(|r| r.own);
-        let picked = resolved.map_or_default(|r| r.picked);
-        let downloads = !own_view && self.is_downloads(target);
-        let (sort, view, icons, applied) = match resolved {
-            Some(r) if !downloads => {
-                let (sort, source) = resolved_sort(
-                    r,
-                    self.folder_view.defaults.0,
-                    self.folder_view.inherit_sort,
-                );
-                (
-                    sort,
-                    r.view.view,
-                    // A size is the folder's own only when it was remembered showing icons or
-                    // pictures. In Details, List or Columns it is whatever size the tab had, so icons
-                    // or pictures picked there later start at the default in Settings (#1737).
-                    if matches!(r.view.view, ViewMode::Icons | ViewMode::Photos) {
-                        r.view.icons
-                    } else {
-                        self.folder_view.defaults.2
-                    },
-                    Some(source),
-                )
-            }
-            _ => {
-                let (sort, view) = self.unremembered_view(target);
-                let sort = picked.folders.map_or(sort, |order| order.apply(sort));
-                (sort, view, self.folder_view.defaults.2, None)
-            }
+        let (sort, view, icons) = if let Some(v) = resolved {
+            (
+                spec_of(v, self.folder_view.defaults.0),
+                v.view,
+                // A size is the folder's own only when it was remembered showing icons or
+                // pictures. In Details, List or Columns it is whatever size the tab had, so icons
+                // or pictures picked there later start at the default in Settings (#1737).
+                if matches!(v.view, ViewMode::Icons | ViewMode::Photos) {
+                    v.icons
+                } else {
+                    self.folder_view.defaults.2
+                },
+            )
+        } else {
+            let (sort, view) = self.unremembered_view(target);
+            (sort, view, self.folder_view.defaults.2)
         };
+        let downloads = resolved.is_none() && self.is_downloads(target);
+        let picked = resolved.map_or_default(|v| v.picked);
         let state = &mut self.folder_view;
-        state.applied = applied;
+        state.applied = resolved.is_some();
         state.downloads = downloads;
         state.media = false;
-        state.media_check = !own_view && view == ViewMode::Details;
+        state.media_check = resolved.is_none() && view == ViewMode::Details;
         state.picked = picked;
-        state.own = resolved.filter(|r| r.own).map_or_default(|r| r.view.picked);
+        state.own = picked;
         (sort, view, icons)
     }
 
@@ -429,16 +373,16 @@ impl Explorer {
             state.media_check = false;
             state.picked = before.picked;
             state.own = before.own;
-            self.sort = state.sort_for_view(before.sort);
+            self.sort = before.sort;
             self.set_icon_size(before.icons);
             self.set_view_mode(before.view, cx);
             self.ensure_sorted(cx);
         }
     }
 
-    /// The listing of the folder shown is complete: one opened with nothing of its own
-    /// remembered, that would show in Details, shows in Icons when it is mostly pictures and
-    /// videos (#916). Decided once per opening, from the listing already in hand.
+    /// The listing of the folder shown is complete: one opened with nothing remembered for it,
+    /// that would show in Details, shows in Icons when it is mostly pictures and videos (#916).
+    /// Decided once per opening, from the listing already in hand.
     pub(super) fn folder_view_on_listed(&mut self, cx: &mut Context<Self>) {
         if !self.folder_view.media_check || self.pending.is_some() {
             return;
@@ -472,7 +416,7 @@ impl Explorer {
         let Some(path) = self.current_path().map(Path::to_path_buf) else {
             return;
         };
-        self.folder_view.applied = Some(Remembered::Own);
+        self.folder_view.applied = true;
         self.folder_view.downloads = false;
         self.folder_view.media = false;
         self.folder_view.media_check = false;
@@ -485,6 +429,38 @@ impl Explorer {
             picked: self.folder_view.own,
         };
         FolderViewStore::global(cx).update(cx, |s, cx| s.record(&path, view, cx));
+    }
+
+    /// Whether "Also apply to subfolders" is checked for the folder shown (#2078, #2116). `None`
+    /// where it has nothing to say: the memory is off, or this isn't a folder.
+    pub(crate) fn for_subfolders(&self, cx: &App) -> Option<bool> {
+        if !self.folder_view.enabled || self.search.mode {
+            return None;
+        }
+        let path = self.current_path()?;
+        Some(FolderViewStore::get(cx).is_some_and(|store| store.for_subfolders(path)))
+    }
+
+    /// Checks or unchecks it: the folder is remembered as it is shown, and with the box checked
+    /// the folders inside it open the same way.
+    pub(crate) fn toggle_for_subfolders(&mut self, cx: &mut Context<Self>) {
+        let Some(on) = self.for_subfolders(cx) else {
+            return;
+        };
+        // On the way to another folder: what is shown is that one's already, not this one's.
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.kind != NavKind::Refresh)
+        {
+            return;
+        }
+        let Some(path) = self.current_path().map(Path::to_path_buf) else {
+            return;
+        };
+        self.remember_folder_view(cx);
+        FolderViewStore::global(cx).update(cx, |s, cx| s.set_for_subfolders(&path, !on, cx));
+        cx.notify();
     }
 
     /// How the folder shown is grouped (#402, #478).
@@ -562,7 +538,7 @@ impl Explorer {
         if enabled != self.folder_view.enabled {
             self.folder_view.enabled = enabled;
             // Off: back to a view of the tab's own, nothing is "remembered" anymore
-            self.folder_view.applied = None;
+            self.folder_view.applied &= enabled;
             self.folder_view.downloads &= enabled;
             self.folder_view.media &= enabled;
             if !enabled {
@@ -576,7 +552,7 @@ impl Explorer {
             }
         }
         let state = &self.folder_view;
-        match (state.enabled, state.applied.is_some()) {
+        match (state.enabled, state.applied) {
             (false, _) => DefaultsPolicy::FollowUnchanged,
             (true, false) if state.downloads && state.media => DefaultsPolicy::Keep,
             (true, false) if state.downloads => DefaultsPolicy::KeepSort,
@@ -599,8 +575,8 @@ impl Explorer {
         if resets != self.folder_view.resets {
             self.folder_view.resets = resets;
             let picked = self.folder_view.picked != Picked::default();
-            if self.folder_view.applied.is_some() || (self.folder_view.enabled && picked) {
-                self.folder_view.applied = None;
+            if self.folder_view.applied || (self.folder_view.enabled && picked) {
+                self.folder_view.applied = false;
                 self.folder_view.media = false;
                 if self.folder_view.enabled {
                     self.folder_view.picked = Picked::default();
@@ -620,23 +596,13 @@ impl Explorer {
             // The file arrived after this tab opened its folder: show it the way it was left,
             // unless the user already picked something here
             if self.folder_view.enabled
-                && self.folder_view.applied.is_none()
+                && !self.folder_view.applied
                 && !self.search.mode
                 && let Some(path) = self.display_path().map(Path::to_path_buf)
             {
                 if let Some(resolved) = store.update(cx, |s, _| s.resolve(&path)) {
-                    // Showing in icons for its pictures already: kept unless remembered otherwise
-                    let media = self.folder_view.media;
                     let (sort, view, icons) = self.take_resolved(&path, Some(resolved));
-                    let view = if media && !resolved.own && view == ViewMode::Details {
-                        self.folder_view.media = true;
-                        self.folder_view.media_check = false;
-                        ViewMode::Icons
-                    } else {
-                        view
-                    };
                     self.show_view(sort, view, icons, cx);
-                    self.folder_view_on_listed(cx);
                 } else {
                     self.apply_downloads_default(cx);
                 }
@@ -656,7 +622,7 @@ impl Explorer {
     /// The tab shows Downloads with nothing remembered for it and no sort picked: newest first.
     fn apply_downloads_default(&mut self, cx: &mut Context<Self>) {
         if !self.folder_view.enabled
-            || self.folder_view.applied.is_some()
+            || self.folder_view.applied
             || self.folder_view.downloads
             || self.search.mode
             || self.view_mode == ViewMode::Columns
@@ -667,23 +633,11 @@ impl Explorer {
             return;
         };
         // A sort other than the default was picked here already
-        let default = self
-            .folder_view
-            .picked
-            .folders
-            .map_or(self.folder_view.defaults.0, |order| {
-                order.apply(self.folder_view.defaults.0)
-            });
-        if self.sort != default || !self.is_downloads(&path) {
+        if self.sort != self.folder_view.defaults.0 || !self.is_downloads(&path) {
             return;
         }
         self.folder_view.downloads = true;
         let sort = self.unremembered_view(&path).0;
-        let sort = self
-            .folder_view
-            .picked
-            .folders
-            .map_or(sort, |order| order.apply(sort));
         self.apply_sort(sort, cx);
     }
 
@@ -711,6 +665,6 @@ impl Explorer {
 impl Explorer {
     /// The current sort and view come from the per-folder memory.
     pub(crate) fn folder_view_applied(&self) -> bool {
-        self.folder_view.applied.is_some()
+        self.folder_view.applied
     }
 }

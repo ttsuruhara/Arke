@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests: a setting that differs from its default is marked and can be put back, one row at a
 //! time ("↺", its menu), by page or all at once, with a confirmation and "Undo"
 //! (`workspace/settings_panel/reset.rs`).
@@ -171,20 +175,6 @@ fn the_reset_is_reached_by_keyboard_and_keeps_the_keyboard_on_the_row(cx: &mut T
         ("Switch".to_owned(), extensions),
         "the keyboard is still on the switch"
     );
-}
-
-#[gpui::test]
-fn resetting_sort_inheritance_keeps_folder_memory(cx: &mut TestAppContext) {
-    let (_ws, cx) = settings_with(cx, |_| {});
-    settings_category(cx, &t!("settings.page_browsing"));
-    let key = "inherit-folder-sort";
-    assert!(!settings(cx).inherit_folder_sort);
-    click_at(cx, key.to_owned());
-    assert!(settings(cx).inherit_folder_sort);
-    assert!(marked(cx, key));
-    screen::click(cx, &reset_name("settings.inherit_folder_sort"));
-    assert!(!settings(cx).inherit_folder_sort);
-    assert!(settings(cx).remember_folder_views);
 }
 
 #[gpui::test]

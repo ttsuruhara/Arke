@@ -1,5 +1,6 @@
 ---
 default: minor
+area: sidebar
 ---
 
 A favorite can show an icon chosen in Arke: Change icon in its menu offers Arke's own icons or a picture, .ico or program file, kept in Arke's settings only, so it works on network shares and the folder's desktop.ini is never changed

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for the folder a window is asked to open on, which is listed while the window is
 //! made (`explorer/ahead.rs`): listed once, shown as it would be otherwise, and nothing of it left
 //! when the window goes.
@@ -172,12 +176,6 @@ fn the_pane_asks_for_what_was_listed(cx: &mut TestAppContext) {
             None,
         ),
         ("/remembered", plain, Some(SortColumn::Size)),
-        ("/remembered/default", plain, None),
-        (
-            "/remembered/inherit",
-            |s| s.inherit_folder_sort = true,
-            None,
-        ),
         (
             "/forgotten",
             |s| s.remember_folder_views = false,
@@ -216,11 +214,6 @@ fn the_pane_asks_for_what_was_listed(cx: &mut TestAppContext) {
         assert_eq!(fs.listings_of(Path::new(path)), 1, "{path}");
         read(cx, &view, |v| {
             assert_eq!(v.model.as_ref().unwrap().sorted_by, v.list_sort(), "{path}");
-            match *path {
-                "/remembered/default" => assert_eq!(v.sort.column, SortColumn::Name),
-                "/remembered/inherit" => assert_eq!(v.sort.column, SortColumn::Size),
-                _ => {}
-            }
         });
         window
             .update(cx, |_, window, _| window.remove_window())

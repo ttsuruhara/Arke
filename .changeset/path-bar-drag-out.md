@@ -1,5 +1,6 @@
 ---
 default: minor
+area: files
 ---
 
 A part of the path bar can be dragged, as in File Explorer's address bar: its folder goes to another program as a path (an editor, a terminal, a browser upload), to the desktop or File Explorer as a shortcut (a copy only with Ctrl), and to the favorites or the shelf; the drag never moves it

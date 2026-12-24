@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Sharing the full sidebar's height between the places' lists and the vertical tab list
 //! (`docs/fork/vertical-tabs-height.md`): as tabs are opened, the list below the tabs gives way
 //! first, then the one above them, both down to two rows and never into the favorites' room, and
@@ -89,6 +93,9 @@ pub(in crate::workspace) struct Fit {
     pub(super) list_end: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// The room under the list below the tabs, which takes what is left over then.
     pub(super) space: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// The bottom row (Settings, the workspaces, the Shelf, the Recycle Bin), the last thing in
+    /// the column.
+    pub(super) foot: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
 
 /// The least height each places' list is given this frame.
@@ -99,16 +106,18 @@ pub(super) struct Floors {
 }
 
 /// The height the lists and the tab list share, from last frame: what they took, plus the room
-/// left over in `spare` (the space after the tabs or the lists below them, which keeps at least
-/// `spare_least`), less what ran past the column's `end` (where its padding starts).
+/// left over in the space after the tabs or the lists below them (`spare` tall, which keeps at
+/// least `spare_least`), less what the last thing in the column (its bottom row, ending at `end`)
+/// ran past the `column`'s end.
 pub(super) fn shared(
     frames: Pixels,
-    spare: Bounds<Pixels>,
+    spare: Pixels,
     spare_least: Pixels,
     end: Pixels,
+    column: Pixels,
 ) -> Pixels {
-    let left = (spare.size.height - spare_least).max(px(0.));
-    let past = (spare.bottom() - end).max(px(0.));
+    let left = (spare - spare_least).max(px(0.));
+    let past = (end - column).max(px(0.));
     (frames + left - past).max(px(0.))
 }
 
@@ -202,11 +211,6 @@ pub(super) fn bounds_recorder(slot: &Rc<Cell<Option<Bounds<Pixels>>>>) -> AnyEle
     .into_any_element()
 }
 
-/// The full sidebar column's padding under its last part.
-pub(super) fn column_pad_bottom() -> Pixels {
-    theme::s_8()
-}
-
 impl Sidebar {
     /// The least heights of the places' lists this frame ([`floors`]), from last frame's. A list
     /// not drawn now forgets its height, so it isn't taken for one drawn later.
@@ -221,7 +225,7 @@ impl Sidebar {
             for slot in [&fit.above, &fit.tabs, &fit.below] {
                 slot.set(None);
             }
-            for slot in [&fit.column, &fit.list_end, &fit.space] {
+            for slot in [&fit.column, &fit.list_end, &fit.space, &fit.foot] {
                 slot.set(None);
             }
             return None;
@@ -249,9 +253,10 @@ impl Sidebar {
             .fold(px(0.), |sum, shape| sum + shape.frame);
         let shared = shared(
             frames,
-            spare.get()?,
+            spare.get()?.size.height,
             spare_least,
-            fit.column.get()?.bottom() - column_pad_bottom(),
+            fit.foot.get()?.bottom(),
+            fit.column.get()?.bottom(),
         );
         // The tab list drawn last frame too, so its height is in `frames`.
         fit.tabs.get()?;
@@ -287,23 +292,16 @@ mod tests {
         }
     }
 
-    fn spare_at(top: f32, height: f32) -> Bounds<Pixels> {
-        Bounds::new(
-            gpui::point(px(0.), px(top)),
-            gpui::size(px(100.), px(height)),
-        )
-    }
-
     #[test]
     fn the_room_left_over_is_shared_and_what_ran_past_the_end_is_not() {
         // 100 left over past its least 32.
         assert_eq!(
-            shared(px(600.), spare_at(800., 132.), px(32.), px(932.)),
+            shared(px(600.), px(132.), px(32.), px(932.), px(932.)),
             px(700.)
         );
         // Squeezed to its least and 50 past the end: the lists took more than there was.
         assert_eq!(
-            shared(px(600.), spare_at(800., 32.), px(32.), px(782.)),
+            shared(px(600.), px(32.), px(32.), px(832.), px(782.)),
             px(550.)
         );
     }

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Settings › Appearance: a color that may be the theme's own or one the user picks (fork): the
 //! name color of hidden items, the Details header's colors, the search boxes' colors and the file
 //! list's hover. "Default" (and, for the hover, the accent) and the accent's preset colors as one
@@ -13,9 +17,10 @@ use rust_i18n::t;
 
 use super::appearance::{accent_name, held};
 use super::rows::set;
-use super::tiles::{pick, radio_group, swatch, swatch_ring, swatch_size};
+use super::tiles::{pick, radio_group, swatch, swatch_size};
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
+use crate::components::swatch_ring;
 use crate::keynav::KeyStop as _;
 use crate::settings::{Accent, ColorChoice, HoverColor, Settings, SettingsStore};
 use crate::text_input::{InputEvent, TextInput};

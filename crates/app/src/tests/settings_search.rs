@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for the Settings search box (#400, `workspace/settings_panel/search.rs`).
 
 use super::*;
@@ -273,7 +277,6 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.sort_direction",
                 "settings.folders",
                 "settings.folder_views",
-                "settings.inherit_folder_sort",
                 "settings.columns",
                 "settings.dates",
                 "settings.size_units",

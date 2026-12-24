@@ -1,5 +1,6 @@
 ---
 default: patch
+area: preview
 ---
 
 AVIF pictures show their own size in the preview, the Dimensions column and Quick Look, which zooms them to that size and keeps them sharp, as JPEG XL pictures do

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for the fork's setting that opens a sidebar folder in a new tab on a plain click
 //! (`docs/fork/sidebar-click-new-tab.md`): off, a click opens the folder in the active tab and
 //! Ctrl+click in a new one, as before; on, the two swap, except that a tab already on the folder

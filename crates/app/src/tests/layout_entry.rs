@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The layout editor and the reset within reach of places that can't be hidden: Settings ›
 //! Appearance › Layout (Edit layout, Reset layout with Undo, and the hidden items each with a Show
 //! button), and "Edit layout…" on the right click of the sidebar's empty space, the tab strip's
@@ -57,7 +61,8 @@ fn open(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext) 
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), HERE);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(HERE));
-    cx.simulate_resize(size(px(1600.), px(2400.)));
+    // Taller than upstream: the personal fork has more rows on the Appearance page.
+    cx.simulate_resize(size(px(1600.), px(3200.)));
     change(cx, |st| st.layout_tip_seen = true);
     (ws, cx)
 }

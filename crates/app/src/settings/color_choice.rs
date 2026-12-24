@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Colors the user may pick in place of the theme's own (fork): the name color of hidden items
 //! (`docs/fork/hidden-file-color.md`) and the Details header and its column dividers
 //! (`docs/fork/details-column-appearance.md`), and the search boxes' fill and text

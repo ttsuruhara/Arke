@@ -1,5 +1,6 @@
 ---
 default: minor
+area: views
 ---
 
 Settings › Appearance has a text size for the Details view: its rows and column header grow or shrink without the rest of the window, rows getting taller to fit larger text

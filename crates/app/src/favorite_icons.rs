@@ -1,31 +1,82 @@
-//! Icons the user chose for favorites in Arke: one of Arke's own, or a picture, `.ico` or
-//! program file. Kept in Arke's settings only: a folder's `desktop.ini` is never written, so the
-//! choice works on network shares and read-only folders, and other PCs and Explorer don't see it.
-//! A chosen icon comes before the folder's own (`desktop.ini`), which comes before the default.
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! The icons the user chose for favorites, as Arke's settings keep them: a picture, icon file or
+//! program (#1205, `media/chosen.rs`), or, in this personal fork, one of Arke's own icons. A folder's
+//! `desktop.ini` is never written. A chosen icon comes before the folder's own (`desktop.ini`),
+//! which comes before the default.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use rust_i18n::t;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::assets::Icon;
 use crate::settings::Settings;
 
 /// The icon chosen for one favorite.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum FavoriteIcon {
     /// One of Arke's own icons, by its name in [`BUILT_IN`].
     BuiltIn(String),
-    /// A file whose picture or icon is shown. Its modified time and size as when it was chosen:
-    /// they are part of the cache's key, so a file changed and chosen again isn't shown as it was.
+    /// A file whose picture or icon is shown.
+    Picture(PathBuf),
+}
+
+impl FavoriteIcon {
+    /// The file whose picture or icon is shown, if that is what was chosen.
+    pub(crate) fn picture(&self) -> Option<&Path> {
+        match self {
+            Self::Picture(path) => Some(path),
+            Self::BuiltIn(_) => None,
+        }
+    }
+}
+
+/// How an icon is written: as this fork's builds up to Arke 0.14.2 did, so going back to one keeps
+/// it. They noted the file's modified time and size too, which nothing needs now.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Saved {
+    BuiltIn(String),
     File {
         path: PathBuf,
-        modified: Option<SystemTime>,
+        modified: Option<std::time::SystemTime>,
         size: u64,
     },
+}
+
+/// An icon as read: as [`Saved`], or the picture's path alone, as Arke itself has it since 0.15.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Read {
+    Path(PathBuf),
+    Saved(Saved),
+}
+
+impl Serialize for FavoriteIcon {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self.clone() {
+            Self::BuiltIn(name) => Saved::BuiltIn(name),
+            Self::Picture(path) => Saved::File {
+                path,
+                modified: None,
+                size: 0,
+            },
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for FavoriteIcon {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match Read::deserialize(deserializer)? {
+            Read::Path(path) | Read::Saved(Saved::File { path, .. }) => Self::Picture(path),
+            Read::Saved(Saved::BuiltIn(name)) => Self::BuiltIn(name),
+        })
+    }
 }
 
 /// Arke's own icons a favorite can take, by the name they are saved under. The names stay as
@@ -76,22 +127,6 @@ fn built_in_name(icon: Icon) -> Option<&'static str> {
         .map(|(name, _)| *name)
 }
 
-/// The files the file dialog offers: pictures Arke decodes itself, and `.ico` and programs,
-/// whose icon Windows gives. Not `.dll`: one holds many icons, and Windows' own pick of one
-/// is rarely the one wanted.
-pub(crate) const FILE_PATTERNS: &str = "*.ico;*.exe;*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp";
-
-/// Whether the chosen file is shown as a picture (decoded by Arke) rather than by its icon.
-pub(crate) fn is_picture_file(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| {
-            ["png", "jpg", "jpeg", "gif", "bmp", "webp"]
-                .iter()
-                .any(|known| ext.eq_ignore_ascii_case(known))
-        })
-}
-
 /// Chosen icons by the favorite's [`crate::place_names::key`].
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
@@ -118,8 +153,30 @@ impl<'de> Deserialize<'de> for FavoriteIcons {
     }
 }
 
+impl FavoriteIcons {
+    pub(crate) fn insert(&mut self, key: String, icon: FavoriteIcon) {
+        self.0.insert(key, icon);
+    }
+
+    pub(crate) fn remove(&mut self, key: &str) -> Option<FavoriteIcon> {
+        self.0.remove(key)
+    }
+
+    pub(crate) fn extend(&mut self, icons: impl IntoIterator<Item = (String, FavoriteIcon)>) {
+        self.0.extend(icons);
+    }
+
+    /// The files chosen as icons, to follow the ones Arke renames.
+    pub(crate) fn pictures_mut(&mut self) -> impl Iterator<Item = &mut PathBuf> {
+        self.0.values_mut().filter_map(|icon| match icon {
+            FavoriteIcon::Picture(path) => Some(path),
+            FavoriteIcon::BuiltIn(_) => None,
+        })
+    }
+}
+
 /// The built-in icon saved as `name`, if this version knows it.
-pub(crate) fn built_in(name: &str) -> Option<Icon> {
+fn built_in(name: &str) -> Option<Icon> {
     BUILT_IN
         .iter()
         .find(|(known, _)| *known == name)
@@ -127,28 +184,29 @@ pub(crate) fn built_in(name: &str) -> Option<Icon> {
 }
 
 impl Settings {
-    /// The icon chosen in Arke for the favorite at `path`, if any.
-    pub(crate) fn favorite_icon(&self, path: &Path) -> Option<&FavoriteIcon> {
+    /// The icon chosen for the favorite at `path`, a picture or one of Arke's own.
+    pub(crate) fn chosen_icon(&self, path: &Path) -> Option<&FavoriteIcon> {
+        if self.favorite_icons.0.is_empty() {
+            return None;
+        }
         self.favorite_icons.0.get(&crate::place_names::key(path))
     }
 
     /// The built-in icon chosen for the favorite at `path`, if that is what was chosen.
     pub(crate) fn favorite_glyph(&self, path: &Path) -> Option<Icon> {
-        match self.favorite_icon(path)? {
+        match self.chosen_icon(path)? {
             FavoriteIcon::BuiltIn(name) => built_in(name),
-            FavoriteIcon::File { .. } => None,
+            FavoriteIcon::Picture(_) => None,
         }
     }
 
-    /// Chooses the icon of the favorite at `path`; `None` brings back the folder's own.
-    pub(crate) fn set_favorite_icon(&mut self, path: &Path, icon: Option<FavoriteIcon>) {
+    /// Chooses the icon of the favorite at `path`; `None` brings back the one it has without.
+    pub(crate) fn choose_icon(&mut self, path: &Path, icon: Option<FavoriteIcon>) {
         let key = crate::place_names::key(path);
         match icon {
-            Some(icon) => {
-                self.favorite_icons.0.insert(key, icon);
-            }
+            Some(icon) => self.favorite_icons.insert(key, icon),
             None => {
-                self.favorite_icons.0.remove(&key);
+                self.favorite_icons.remove(&key);
             }
         }
     }
@@ -156,7 +214,7 @@ impl Settings {
     /// Chooses one of [`BUILT_IN`] for the favorite at `path`.
     pub(crate) fn set_favorite_glyph(&mut self, path: &Path, icon: Icon) {
         if let Some(name) = built_in_name(icon) {
-            self.set_favorite_icon(path, Some(FavoriteIcon::BuiltIn(name.to_owned())));
+            self.choose_icon(path, Some(FavoriteIcon::BuiltIn(name.to_owned())));
         }
     }
 }
@@ -175,11 +233,11 @@ mod tests {
         settings.set_favorite_glyph(&p("C:\\Work"), Icon::KfMusic);
         assert_eq!(settings.favorite_glyph(&p("C:\\Work")), Some(Icon::KfMusic));
         assert_eq!(
-            settings.favorite_icon(&p("C:\\Work")),
+            settings.chosen_icon(&p("C:\\Work")),
             Some(&FavoriteIcon::BuiltIn("music".to_owned()))
         );
         settings.set_favorite_icon(&p("C:\\Work"), None);
-        assert_eq!(settings.favorite_icon(&p("C:\\Work")), None);
+        assert_eq!(settings.chosen_icon(&p("C:\\Work")), None);
         assert!(settings.favorite_icons.0.is_empty());
     }
 
@@ -198,7 +256,7 @@ mod tests {
     #[test]
     fn an_unknown_built_in_name_shows_the_folders_own_icon() {
         let mut settings = Settings::default();
-        settings.set_favorite_icon(&p("C:\\Work"), Some(FavoriteIcon::BuiltIn("rocket".into())));
+        settings.choose_icon(&p("C:\\Work"), Some(FavoriteIcon::BuiltIn("rocket".into())));
         assert_eq!(settings.favorite_glyph(&p("C:\\Work")), None);
     }
 
@@ -213,19 +271,37 @@ mod tests {
         assert_eq!(icons.0.len(), 2);
         assert_eq!(
             icons.0.get("c:\\photos"),
-            Some(&FavoriteIcon::File {
-                path: p("C:\\icons\\cat.png"),
-                modified: None,
-                size: 10
-            })
+            Some(&FavoriteIcon::Picture(p("C:\\icons\\cat.png")))
         );
     }
 
+    /// Files chosen in builds of this fork before Arke 0.15 are read, as are Arke's own settings,
+    /// and what is written is what those builds read.
     #[test]
-    fn pictures_are_told_from_icon_files() {
-        assert!(is_picture_file(&p("C:\\a\\cat.PNG")));
-        assert!(is_picture_file(&p("C:\\a\\cat.jpeg")));
-        assert!(!is_picture_file(&p("C:\\a\\app.exe")));
-        assert!(!is_picture_file(&p("C:\\a\\folder.ico")));
+    fn icons_are_read_and_written_as_before() {
+        let old = serde_json::json!({
+            "c:\\photos": {"file": {
+                "path": "C:\\icons\\cat.png",
+                "modified": {"secs_since_epoch": 1_700_000_000, "nanos_since_epoch": 5},
+                "size": 10,
+            }},
+            "c:\\work": {"built_in": "music"},
+        });
+        let icons: FavoriteIcons = serde_json::from_value(old).unwrap();
+        let own: FavoriteIcons =
+            serde_json::from_value(serde_json::json!({"c:\\photos": "C:\\icons\\cat.png"}))
+                .unwrap();
+        assert_eq!(icons.0.get("c:\\photos"), own.0.get("c:\\photos"));
+        assert_eq!(
+            serde_json::to_value(&icons).unwrap(),
+            serde_json::json!({
+                "c:\\photos": {"file": {"path": "C:\\icons\\cat.png", "modified": null, "size": 0}},
+                "c:\\work": {"built_in": "music"},
+            })
+        );
+        assert_eq!(
+            serde_json::from_value::<FavoriteIcons>(serde_json::to_value(&icons).unwrap()).unwrap(),
+            icons
+        );
     }
 }

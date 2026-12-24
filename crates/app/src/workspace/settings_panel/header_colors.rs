@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Settings › Appearance › the Details header's colors and its column dividers (fork:
 //! `docs/fork/details-column-appearance.md`): a sample of the header as it is drawn, then the
 //! background, the text color, whether the lines between the columns show and their color, each a
