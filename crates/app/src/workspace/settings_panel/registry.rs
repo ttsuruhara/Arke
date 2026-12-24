@@ -20,7 +20,7 @@ use super::rows::{self, group_with, needs};
 use super::{
     Page, SettingsPanel, about, appearance, arrangement, color_pick, context_menu, file_hover,
     files, general, header_colors, hidden_color, own_commands, reset, search, search_color,
-    search_page, shortcuts, sorting, startup, tabs_sidebar,
+    search_page, shortcuts, sorting, startup, tab_area, tabs_sidebar,
 };
 use crate::assets::Icon;
 use crate::settings::{HomePart, NewTabAction, Settings, StartLocation};
@@ -759,10 +759,21 @@ pub(super) static ROWS: &[Row] = &[
             s.search_box_foreground.color()
         )
     ))),
+    // Fork: what is behind the tabs, wherever they are.
+    Row::new(
+        (P::Appearance, G::Colors, 44),
+        "tab-area-background",
+        "settings.tab_area_background",
+        tab_area::tab_area_background,
+    )
+    .words(&["tab", "strip", "sidebar", "background", "color", "colour"])
+    .holds(plain!(tab_area_background, |s| Cow::Owned(
+        color_pick::label(color_pick::Pick::TabArea, s.tab_area_background.color())
+    ))),
     // The window background: the material (Windows 11), and the tint as its line, or the card's
     // own row where there is no material.
     Row::new(
-        (P::Appearance, G::Colors, 44),
+        (P::Appearance, G::Colors, 45),
         "material",
         "settings.material",
         appearance::material,

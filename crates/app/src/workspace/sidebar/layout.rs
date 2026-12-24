@@ -761,6 +761,7 @@ impl Sidebar {
                     {
                         let frame = div()
                             .debug_selector(|| "sidebar-tabs-frame".to_owned())
+                            .children(super::super::tabstrip::tab_area_band(theme::r_8()))
                             .flex_initial();
                         let tab_count = tabs.rows.len();
                         let min = Workspace::tab_list_min_height(tab_count);

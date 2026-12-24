@@ -66,6 +66,7 @@ mod search_page;
 mod shortcuts;
 mod sorting;
 mod startup;
+mod tab_area;
 mod tabs_sidebar;
 mod tiles;
 

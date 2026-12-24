@@ -381,15 +381,15 @@ fn the_search_box_colors_are_picked_on_their_own(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("search-colors-sample").is_some());
     assert!(cx.debug_bounds("search-colors-sample-empty").is_some());
     assert!(cx.debug_bounds("search-colors-faint").is_none());
-    // The page's last two Customs: the search boxes' fill, then their text.
+    // The page's last three Customs: the search boxes' fill, their text, then the tab area.
     screen::connect(cx);
     let customs: Vec<_> = screen::Screen::read(cx)
         .with_role("Button")
         .filter(|n| n.label() == t!("settings.custom"))
         .map(|n| n.id())
         .collect();
-    assert!(customs.len() >= 2, "{customs:?}");
-    cx.simulate_a11y_action(customs[customs.len() - 2], gpui::AccessibleAction::Expand);
+    assert!(customs.len() >= 3, "{customs:?}");
+    cx.simulate_a11y_action(customs[customs.len() - 3], gpui::AccessibleAction::Expand);
     cx.run_until_parked();
     assert!(cx.debug_bounds("search-background-code").is_some());
     assert!(cx.debug_bounds("search-text-code").is_none());

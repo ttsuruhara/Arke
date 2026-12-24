@@ -16,7 +16,7 @@ param(
     # 既存の target/release/arke.exe をそのまま使う。
     [switch]$SkipPublish,
     # guest フォルダーにある、ゲストで実行する確認手順。
-    [ValidateSet('Run-UiTest.ps1', 'Run-SearchTermsTest.ps1', 'Run-OneTabTest.ps1')]
+    [ValidateSet('Run-UiTest.ps1', 'Run-SearchTermsTest.ps1', 'Run-OneTabTest.ps1', 'Run-TabAreaColorTest.ps1')]
     [string]$GuestScript = 'Run-UiTest.ps1',
     # ゲストで使う PowerShell 7(zip 版を展開したフォルダー)。ゲストには 5.1 しか無いため、読み取り専用で割り当てて使う。
     [string]$PwshDir = (Join-Path $env:USERPROFILE '.sandbox-tools\PowerShell-7'),

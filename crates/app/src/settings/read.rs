@@ -238,7 +238,8 @@ settings! {
         language drag_default update_channel_choice group_by
         file_selection_opacity file_hover_opacity file_hover_color hidden_file_color
         detail_header_background detail_header_foreground detail_column_dividers
-        detail_column_divider_color search_box_background search_box_foreground remember_searches;
+        detail_column_divider_color search_box_background search_box_foreground
+        tab_area_background remember_searches;
     lists:
         pinned favorite_groups favorite_files search_network search_network_excluded
         search_skipped_drives search_excluded search_defaults_added_back net_places_removed

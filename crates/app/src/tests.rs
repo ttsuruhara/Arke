@@ -146,6 +146,7 @@ mod sort_options;
 mod status_chip;
 mod stuck_drag;
 mod system_look;
+mod tab_area_color;
 mod tab_drag;
 mod tab_menu;
 mod tab_strip;

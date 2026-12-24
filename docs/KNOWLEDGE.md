@@ -85,6 +85,7 @@ Git には特定のパスを取り込み対象から恒久的に外す機能が�
 `-SkipPublish` を付けると既存の `target/release/arke.exe` を使う。
 `-GuestScript Run-SearchTermsTest.ps1` を付けると、フォルダーごとの検索語の記録と候補を実際のキー操作で確かめる。
 `-GuestScript Run-OneTabTest.ps1` は、タブの中の移動で開いているタブに切り替わることを確かめる。
+`-GuestScript Run-TabAreaColorTest.ps1` は、タブ欄の背景色をタブの置き場所とテーマごとに撮る。
 接続窓は起動後にサブ画面へ移す。
 
 ネットワーク・クリップボード・仮想 GPU を無効にし、ゲストだけで設定と見本フォルダーを作る。

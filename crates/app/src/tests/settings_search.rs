@@ -246,6 +246,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.search_colors",
                 "settings.search_background",
                 "settings.search_text",
+                "settings.tab_area_background",
                 "settings.tint",
                 "settings.background",
                 "settings.font",

@@ -3,8 +3,8 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! Settings › Appearance: a color that may be the theme's own or one the user picks (fork): the
-//! name color of hidden items, the Details header's colors, the search boxes' colors and the file
-//! list's hover. "Default" (and, for the hover, the accent) and the accent's preset colors as one
+//! name color of hidden items, the Details header's colors, the search boxes' colors, the tab
+//! area's background and the file list's hover. "Default" (and, for the hover, the accent) and the accent's preset colors as one
 //! radio group, then "Custom", which opens a hue strip and a
 //! `#RRGGBB` code of its own. Each color has its own code box and keeps what is typed in it apart
 //! from the others.
@@ -45,18 +45,21 @@ pub(crate) enum Pick {
     SearchBackground,
     /// The search boxes' text.
     SearchText,
+    /// What is behind the tabs (`docs/fork/tab-area-color.md`).
+    TabArea,
     /// The file list's hover (`docs/fork/file-hover-color.md`), which may also be the accent.
     Hover,
 }
 
 impl Pick {
-    pub(super) const ALL: [Self; 7] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::Hidden,
         Self::HeaderBackground,
         Self::HeaderText,
         Self::Divider,
         Self::SearchBackground,
         Self::SearchText,
+        Self::TabArea,
         Self::Hover,
     ];
 
@@ -74,6 +77,7 @@ impl Pick {
             Self::Divider => "header-divider",
             Self::SearchBackground => "search-background",
             Self::SearchText => "search-text",
+            Self::TabArea => "tab-area-background",
             Self::Hover => "file-hover-color",
         }
     }
@@ -87,6 +91,7 @@ impl Pick {
             Self::Divider => "header-divider-custom",
             Self::SearchBackground => "search-background-custom",
             Self::SearchText => "search-text-custom",
+            Self::TabArea => "tab-area-background-custom",
             Self::Hover => "file-hover-color-custom",
         }
     }
@@ -99,6 +104,7 @@ impl Pick {
             Self::Divider => "header-divider-hue",
             Self::SearchBackground => "search-background-hue",
             Self::SearchText => "search-text-hue",
+            Self::TabArea => "tab-area-background-hue",
             Self::Hover => "file-hover-color-hue",
         }
     }
@@ -111,6 +117,7 @@ impl Pick {
             Self::Divider => "header-divider-swatches",
             Self::SearchBackground => "search-background-swatches",
             Self::SearchText => "search-text-swatches",
+            Self::TabArea => "tab-area-background-swatches",
             Self::Hover => "file-hover-color-swatches",
         }
     }
@@ -123,6 +130,7 @@ impl Pick {
             Self::Divider => "header-divider-invalid",
             Self::SearchBackground => "search-background-invalid",
             Self::SearchText => "search-text-invalid",
+            Self::TabArea => "tab-area-background-invalid",
             Self::Hover => "file-hover-color-invalid",
         }
     }
@@ -136,6 +144,7 @@ impl Pick {
             Self::Divider => t!("settings.header_divider_color"),
             Self::SearchBackground => t!("settings.search_background"),
             Self::SearchText => t!("settings.search_text"),
+            Self::TabArea => t!("settings.tab_area_background"),
             Self::Hover => t!("settings.file_hover_color"),
         }
     }
@@ -148,6 +157,7 @@ impl Pick {
             | Self::HeaderText
             | Self::SearchBackground
             | Self::SearchText
+            | Self::TabArea
             | Self::Hover => {
                 t!("settings.header_color_default")
             }
@@ -167,6 +177,8 @@ impl Pick {
             Self::HeaderText => ink(theme::text_muted().a),
             Self::Divider => ink(theme::line_strong().a),
             Self::SearchBackground => ink(theme::wash().a),
+            // Nothing is drawn there: the card shows through.
+            Self::TabArea => ink(0.),
             Self::SearchText | Self::Hover => ink(theme::text().a),
         }
     }
@@ -180,6 +192,7 @@ impl Pick {
             Self::Divider => s.detail_column_divider_color.color(),
             Self::SearchBackground => s.search_box_background.color(),
             Self::SearchText => s.search_box_foreground.color(),
+            Self::TabArea => s.tab_area_background.color(),
             Self::Hover => s.file_hover_color.color(),
         }
     }
@@ -197,6 +210,7 @@ impl Pick {
             Self::Divider => s.detail_column_divider_color = ColorChoice::of(color),
             Self::SearchBackground => s.search_box_background = ColorChoice::of(color),
             Self::SearchText => s.search_box_foreground = ColorChoice::of(color),
+            Self::TabArea => s.tab_area_background = ColorChoice::of(color),
             Self::Hover => {
                 s.file_hover_color = color.map_or(HoverColor::Default, HoverColor::Color);
             }

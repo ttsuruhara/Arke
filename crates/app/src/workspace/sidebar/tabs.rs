@@ -221,6 +221,8 @@ impl Sidebar {
                 }
             }))
             .h(Workspace::tab_stack_height())
+            .relative()
+            .children(super::super::tabstrip::tab_area_band(theme::r_8()))
             .child(self.tab_stack_front(cx))
             .child(more)
             .into_any_element()

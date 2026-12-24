@@ -40,6 +40,20 @@ pub(super) const TITLE_TAB_MIN_W: f32 = 56.;
 /// The width of a pinned tab on top (logical pixels at 100%).
 pub(super) const PINNED_TAB_W: f32 = 132.;
 
+/// The color chosen for behind the tabs (fork: `docs/fork/tab-area-color.md`), filling the
+/// element it is the first child of; `None` while the tabs are on the window's own.
+pub(super) fn tab_area_band(radius: Pixels) -> Option<AnyElement> {
+    theme::tab_area_bg_custom().map(|color| {
+        div()
+            .debug_selector(|| "tab-area-band".to_owned())
+            .absolute()
+            .inset_0()
+            .rounded(radius)
+            .bg(color)
+            .into_any_element()
+    })
+}
+
 /// The least room the title bar keeps empty to drag the window by, with the tabs in it: about a
 /// button and a half, enough to grab the window. The tabs take the rest at their normal width
 /// before they shrink.

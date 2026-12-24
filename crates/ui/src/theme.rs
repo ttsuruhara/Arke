@@ -1424,6 +1424,34 @@ pub fn search_text_readable() -> bool {
     contrast(search_text(), fill) >= HIDDEN_TEXT_CONTRAST
 }
 
+// --- The tab area (fork: `docs/fork/tab-area-color.md`) ---
+
+/// What is behind the tabs (0xRRGGBB), the same in every theme; `NO_ACCENT` leaves it as it is.
+static TAB_AREA_BG: AtomicU32 = AtomicU32::new(NO_ACCENT);
+
+/// Sets the color behind the tabs, `None` for none of its own. Returns whether it changed;
+/// windows must repaint if so.
+pub fn set_tab_area_bg(color: Option<u32>) -> bool {
+    let stored = color.map_or(NO_ACCENT, |rgb| rgb & 0x00ff_ffff);
+    let changed = TAB_AREA_BG.swap(stored, Ordering::Relaxed) != stored;
+    if changed {
+        touch();
+    }
+    changed
+}
+
+/// The color chosen for behind the tabs (opaque), `None` when they are on the window's own.
+pub fn tab_area_bg_custom() -> Option<Rgba> {
+    stored_color(&TAB_AREA_BG)
+}
+
+/// Whether the titles of the tabs not in use read on the chosen background: at least
+/// [`HIDDEN_TEXT_CONTRAST`] (4.5:1). Without one they always do. A guide for the settings'
+/// warning only.
+pub fn tab_area_readable() -> bool {
+    tab_area_bg_custom().is_none_or(|bg| contrast(text_muted(), bg) >= HIDDEN_TEXT_CONTRAST)
+}
+
 /// Default accent (Arke orange) as it appears in the light theme, for the settings swatches and hex input.
 pub const ARKE_ACCENT: u32 = 0x00c2_410c;
 
@@ -3242,6 +3270,30 @@ mod tests {
 
         assert!(set_search_look(theirs));
         assert_eq!(search_text_custom(), None);
+    }
+
+    /// Nothing is behind the tabs until a color is chosen; the warning follows whether the titles
+    /// of the tabs not in use read on it.
+    #[test]
+    fn the_tab_area_has_no_background_until_one_is_chosen() {
+        set_tab_area_bg(None);
+        assert_eq!(tab_area_bg_custom(), None);
+        assert!(tab_area_readable(), "the theme's tabs read");
+
+        assert!(set_tab_area_bg(Some(0xff12_3456)));
+        assert!(
+            !set_tab_area_bg(Some(0x0012_3456)),
+            "the same color, alpha byte dropped"
+        );
+        assert_eq!(tab_area_bg_custom(), Some(hex(0x0012_3456)));
+
+        let ink = text_muted();
+        let byte = |c: f32| (c * 255.).round() as u32;
+        set_tab_area_bg(Some(byte(ink.r) << 16 | byte(ink.g) << 8 | byte(ink.b)));
+        assert!(!tab_area_readable(), "titles in the background's own color");
+
+        assert!(set_tab_area_bg(None));
+        assert!(tab_area_readable());
     }
 
     /// Inner corners follow the outer ones: a menu's rows, inset from its sides, round off with

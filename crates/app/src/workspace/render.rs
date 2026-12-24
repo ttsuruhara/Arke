@@ -729,6 +729,8 @@ impl Workspace {
             .id("tab-strip")
             .debug_selector(|| part.selector("tab-strip"))
             .relative()
+            // In the title bar the whole title row has it (`title_bar.rs`).
+            .when(!in_title, |d| d.children(tabstrip::tab_area_band(px(0.))))
             .child(self.tab_area_recorder(if right {
                 tabmove::AreaPart::RightStrip
             } else {

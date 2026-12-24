@@ -5,7 +5,8 @@
 //! Colors the user may pick in place of the theme's own (fork): the name color of hidden items
 //! (`docs/fork/hidden-file-color.md`) and the Details header and its column dividers
 //! (`docs/fork/details-column-appearance.md`), and the search boxes' fill and text
-//! (`docs/fork/search-box-color.md`), plus file selection opacity and the file list's hover
+//! (`docs/fork/search-box-color.md`), and the tab area's background
+//! (`docs/fork/tab-area-color.md`), plus file selection opacity and the file list's hover
 //! (`docs/fork/file-hover-color.md`).
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -158,6 +159,8 @@ pub(crate) type HeaderColor = ColorChoice;
 pub(crate) type DividerColor = ColorChoice<true>;
 /// The search boxes' fill or text color.
 pub(crate) type SearchBoxColor = ColorChoice;
+/// The background of the tabs, in the sidebar or on top.
+pub(crate) type TabAreaColor = ColorChoice;
 
 impl<const AUTO: bool> ColorChoice<AUTO> {
     /// The chosen color, `None` for the theme's own.
@@ -224,7 +227,10 @@ impl Default for OnByDefault {
 mod tests {
     use std::path::Path;
 
-    use super::{DividerColor, HeaderColor, HiddenColor, HoverColor, OnByDefault, SearchBoxColor};
+    use super::{
+        DividerColor, HeaderColor, HiddenColor, HoverColor, OnByDefault, SearchBoxColor,
+        TabAreaColor,
+    };
     use crate::settings::{Settings, parse_settings};
 
     fn read(json: &[u8]) -> Settings {
@@ -436,6 +442,25 @@ mod tests {
         );
         assert_eq!(s.search_box_background, SearchBoxColor::Default);
         assert_eq!(s.search_box_foreground, SearchBoxColor::Color(0x00f0_f0f0));
+        assert_eq!(s.ui_scale, 120);
+    }
+
+    /// From before the tab area's color: none, saved as `"default"`. One that can't be read puts
+    /// back only that setting.
+    #[test]
+    fn the_tab_area_has_no_color_until_chosen() {
+        let s = read(br#"{"show_hidden": true}"#);
+        assert_eq!(s.tab_area_background, TabAreaColor::Default);
+        let saved = serde_json::to_value(&s).unwrap();
+        assert_eq!(saved["tab_area_background"], "default");
+
+        let s = read(br##"{"tab_area_background": "#30343B"}"##);
+        assert_eq!(s.tab_area_background, TabAreaColor::Color(0x0030_343b));
+        let saved = serde_json::to_value(&s).unwrap();
+        assert_eq!(saved["tab_area_background"], "#30343b");
+
+        let s = read(br#"{"tab_area_background": 5, "ui_scale": 120}"#);
+        assert_eq!(s.tab_area_background, TabAreaColor::Default);
         assert_eq!(s.ui_scale, 120);
     }
 }

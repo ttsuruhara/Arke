@@ -31,7 +31,7 @@ mod read;
 
 pub(crate) use color_choice::{
     ColorChoice, DividerColor, HeaderColor, HiddenColor, HoverColor, HoverOpacity, OnByDefault,
-    SearchBoxColor, SelectionOpacity,
+    SearchBoxColor, SelectionOpacity, TabAreaColor,
 };
 
 pub(crate) use groups::FavoriteGroup;
@@ -1240,6 +1240,8 @@ pub(crate) struct Settings {
     /// The search boxes' fill and text color (fork: `docs/fork/search-box-color.md`).
     pub(crate) search_box_background: SearchBoxColor,
     pub(crate) search_box_foreground: SearchBoxColor,
+    /// What is behind the tabs, in the sidebar or on top (fork: `docs/fork/tab-area-color.md`).
+    pub(crate) tab_area_background: TabAreaColor,
     pub(crate) tint: Tint,
     /// Stored as `mica` plus `backdrop: "acrylic"` for Acrylic, see [`downgrade_material`].
     pub(crate) material: Material,
@@ -1593,6 +1595,7 @@ impl Default for Settings {
             detail_column_divider_color: DividerColor::Default,
             search_box_background: SearchBoxColor::Default,
             search_box_foreground: SearchBoxColor::Default,
+            tab_area_background: TabAreaColor::Default,
             tint: Tint::default(),
             material: Material::default(),
             dark_shade: DarkShade::default(),

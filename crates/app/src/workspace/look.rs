@@ -83,6 +83,8 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
         background: look.search_box_background.color(),
         text: look.search_box_foreground.color(),
     });
+    // What is behind the tabs, the same in every theme too (fork).
+    theme::set_tab_area_bg(look.tab_area_background.color());
     theme::set_tint(match look.tint {
         crate::settings::Tint::None
         | crate::settings::Tint::Paper

@@ -232,6 +232,8 @@ impl Workspace {
             .flex_none()
             .items_center()
             .h(theme::h_bar())
+            // First, so it is under the drag areas, the tabs and the window buttons.
+            .children(tabstrip::tab_area_band(gpui::px(0.)))
             .child(tabstrip::measure_width(&cells.row))
             .children(Self::title_bands(caption_w, cx))
             .child(self.render_title_part(&left, window, cx))
