@@ -2935,6 +2935,41 @@ fn closing_the_tabs_again_gives_this_pc_its_room_back(cx: &mut TestAppContext) {
     assert!(near(after, before), "{before:?} -> {after:?}");
 }
 
+/// Once the heights are shared out the window comes to rest: the recorders ask for no more
+/// frames, with vertical tabs last or first in the sidebar, or on top.
+#[gpui::test]
+fn the_sidebar_comes_to_rest(cx: &mut TestAppContext) {
+    use crate::settings::TabLayout;
+    let (_ws, cx) = sidebar_with_tabs(cx, 20, 700.);
+    let orders = [
+        ["home", "favorites", "this_pc", "network", "tabs"],
+        ["tabs", "home", "favorites", "this_pc", "network"],
+        ["home", "favorites", "tabs", "this_pc", "network"],
+    ];
+    for layout in [TabLayout::Vertical, TabLayout::Horizontal] {
+        for order in orders {
+            cx.update(|_, cx| {
+                crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(
+                        |st| {
+                            st.tab_layout = layout;
+                            st.sidebar_order = order.map(str::to_owned).to_vec();
+                        },
+                        cx,
+                    );
+                });
+            });
+            cx.run_until_parked();
+            let mut frames = 0;
+            while cx.update(gpui::Window::simulate_next_frame) > 0 {
+                cx.run_until_parked();
+                frames += 1;
+                assert!(frames < 30, "{order:?} never comes to rest");
+            }
+        }
+    }
+}
+
 /// This PC above the favorites: the favorites end the list, so the list keeps all its room; the
 /// section below the tabs gives way first, and the tabs scroll for the rest.
 #[gpui::test]

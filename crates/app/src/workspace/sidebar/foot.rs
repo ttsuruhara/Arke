@@ -275,7 +275,11 @@ impl Sidebar {
             .when(alone, gpui::Styled::mt_auto)
             // How far the column runs past the sidebar's end (personal fork, `fit.rs`).
             .relative()
-            .child(super::fit::bounds_recorder(&self.fit.foot))
+            // Only beside vertical tabs: with them on top `fit_floors` forgets it each frame, and
+            // a recorder that finds nothing noted asks for another frame, without end.
+            .when(!Workspace::horizontal_tabs(cx), |d| {
+                d.child(super::fit::bounds_recorder(&self.fit.foot))
+            })
             .flex()
             .flex_col()
             .flex_none()
