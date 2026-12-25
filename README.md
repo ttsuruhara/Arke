@@ -4,10 +4,9 @@
 Windows 用ファイルマネージャー Arke に、手元で使うための変更を加えています。
 
 Arke そのものの説明・機能・ダウンロード・FAQ は本家の
-[README](https://github.com/Koimsurai/Arke#readme) を見てください。このフォークの
-[Releases](https://github.com/ttsuruhara/Arke/releases) には、手元で使うための個人ビルド
-(`arke.exe` 単体、インストーラーなし)を pre-release として置いています。本家の正式リリースとは
-別のものです。
+[README](https://github.com/Koimsurai/Arke#readme) を見てください。このフォークは自分で使うためのもので、
+ビルドは公開していません。本家の [TRADEMARK.md](TRADEMARK.md) が、ビルドを公開しないフォークに限って
+Arke の名前を使えるとしているためです。
 
 ## 本家との違い
 
@@ -64,8 +63,9 @@ Arke そのものの説明・機能・ダウンロード・FAQ は本家の
 
 | 日付 | 変更 |
 |---|---|
-| 2026-12-23 | 普段使いの Arke を入れ替える [tools/deploy-personal.ps1](tools/deploy-personal.ps1) を追加した。プッシュ済みの main をビルドして手元の Arke を入れ替え、CI が成功したら同じコミットの個人ビルドのリリースも起動する。`-SkipRelease` で入れ替えだけにできる |
-| 2026-12-23 | 個人ビルドのリリースに、[docs/fork/release-notes.md](docs/fork/release-notes.md) の日本語の説明文が自動で載るようにした。この表に新しい行が無いときや、本家を取り込んだあとに説明文を書き直していないときは、ビルドの前に止まる。リリースを作らずに説明文だけ確かめることもできる |
+| 2026-12-26 | 個人ビルドの公開をやめた。本家 0.15.0 の [TRADEMARK.md](TRADEMARK.md) が、改変版のビルドを公開するなら別の名前とロゴを付けるよう求めているため。リリース用のワークフロー `personal-build.yml`、説明文を作る `tools/personal-release-notes.ps1`、説明文の `docs/fork/release-notes.md` を外し、[tools/deploy-personal.ps1](tools/deploy-personal.ps1) は手元の Arke の入れ替えだけを行うようにした(`-SkipRelease` と `-CiTimeoutMinutes` は無くなった) |
+| 2026-12-23 | (2026-12-26 にリリースの起動を外した)普段使いの Arke を入れ替える [tools/deploy-personal.ps1](tools/deploy-personal.ps1) を追加した。プッシュ済みの main をビルドして手元の Arke を入れ替え、CI が成功したら同じコミットの個人ビルドのリリースも起動する。`-SkipRelease` で入れ替えだけにできる |
+| 2026-12-23 | (2026-12-26 に外した)個人ビルドのリリースに、`docs/fork/release-notes.md` の日本語の説明文が自動で載るようにした。この表に新しい行が無いときや、本家を取り込んだあとに説明文を書き直していないときは、ビルドの前に止まる。リリースを作らずに説明文だけ確かめることもできる |
 | 2026-12-23 | [tools/merge-upstream.ps1](tools/merge-upstream.ps1) で本家を取り込むと、「機能」の表に取り込んだ日の行が自動で入るようにした |
 | 2026-12-19 | 本家と区別できるように、GitHub Actions の [ci.yml](.github/workflows/ci.yml) の表示名を `ci` から `personal ci` に変更した |
 | 2026-12-19 | 本家 0.14.0 で入った [top-requests.yml](.github/workflows/top-requests.yml) の2時間ごとの定期実行を外した。手動実行では動く |
@@ -85,7 +85,7 @@ Arke そのものの説明・機能・ダウンロード・FAQ は本家の
 | 2026-12-12 | この README をフォーク用に差し替え、翻訳版の README を削除した |
 | 2026-12-12 | 本家の正式リリースを取り込むスクリプト [tools/merge-upstream.ps1](tools/merge-upstream.ps1) を追加した |
 | 2026-12-12 | [CLAUDE.md](CLAUDE.md) を追加した。変更したら同じコミットでこの表に1行足す、というルールを書いている。本家の取り込みでは README と同じくフォークの版を保つ |
-| 2026-12-12 | 個人ビルド用のワークフロー [personal-build.yml](.github/workflows/personal-build.yml) を追加した。Actions から手動で実行すると `arke.exe` とその SHA-256 をビルドし、Releases に pre-release(タグ `personal-日付-コミット`)として置く。タグは `v*` ではないので、本家のリリース用ワークフローは動かない |
+| 2026-12-12 | (2026-12-26 に外した)個人ビルド用のワークフロー `personal-build.yml` を追加した。Actions から手動で実行すると `arke.exe` とその SHA-256 をビルドし、Releases に pre-release(タグ `personal-日付-コミット`)として置く。タグは `v*` ではないので、本家のリリース用ワークフローは動かない |
 
 ## 本家の取り込み
 
@@ -101,16 +101,13 @@ pwsh tools/merge-upstream.ps1
 それ以外で競合したときは、マージを途中で止めて知らせます。上の「機能」の表には、取り込んだ日の行が
 自動で入ります。
 
-## 個人ビルド
+## 普段使いの Arke の更新
 
-1. 上の「本家との違い」に行を足し、[docs/fork/release-notes.md](docs/fork/release-notes.md) に
-   リリースの説明文を日本語で書いて push します。
-2. [Actions の personal build](https://github.com/ttsuruhara/Arke/actions/workflows/personal-build.yml) で
-   「Run workflow」を押し、ブランチを選んで実行します。
+```powershell
+pwsh -NoProfile -File tools/deploy-personal.ps1
+```
 
-「説明文だけ確かめる」にチェックを入れると、ビルドもリリースもせずに、載る文を実行結果のページに出します。
-「本家との違い」に新しい行が無いときや、本家を取り込んだあとに説明文を書き直していないときは、ビルドの前に止まります。
-説明文を書き直していなければ、「本家との違い」に足した行がそのまま載ります。
+プッシュ済みの main をこの PC でビルドし、普段使いの `arke.exe` を入れ替えます。ビルドは公開しません。
 
 ## ソースからのビルド
 

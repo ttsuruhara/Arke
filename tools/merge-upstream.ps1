@@ -105,9 +105,8 @@ function Add-ImportRow {
 
 function Write-NextSteps {
     Write-Host @'
-個人ビルドの前に、日本語で書いてください:
+取り込みを仕上げる前に、日本語で書いてください:
   - README.md の「本家との違い」: 足した行に、フォーク独自の機能で変わった点を書き足す(無ければそのまま)
-  - docs/fork/release-notes.md: リリースに載せる説明文を、今回の主な変更に書き直す
 '@
 }
 

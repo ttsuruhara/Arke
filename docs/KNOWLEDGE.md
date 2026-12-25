@@ -94,13 +94,6 @@ Git には特定のパスを取り込み対象から恒久的に外す機能が�
 ホスト固有の登録や権限は再現しない。照会専用ハンドルの確認には
 `cargo nextest run --locked -p arke-platform -E 'test(windows::takeover::)'` を使う。
 
-### リリースの説明文を書く前に、前回の個人ビルドのタグを取り込む
-
-個人ビルドのタグは GitHub 側で付くので、`git fetch origin` だけでは手元に無いことがある。無いまま
-`tools/personal-release-notes.ps1` を実行すると、前回のビルドを1つ古いものと取り違え、公開済みの
-説明文に書き足してしまう(2026-12-25 に起きた)。先に `git fetch --tags origin` を実行し、
-`gh release list --repo ttsuruhara/Arke` の先頭と、出力の「変更一覧」のリンクの起点が同じか確かめる。
-
 ### Windows でのテストの実行と失敗の切り分け
 
 全体は `cargo nextest run --locked --workspace --no-fail-fast --retries 0` で流す。
