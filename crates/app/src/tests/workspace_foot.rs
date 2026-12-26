@@ -261,26 +261,22 @@ fn tabs_in_no_workspace_are_kept(cx: &mut TestAppContext) {
     assert_eq!(tabs(&ws, cx), paths(&[r"C:\x", r"C:\y"]));
 }
 
-/// The current workspace's icon, and with the tabs in the sidebar their heading, open the list of
-/// all of them: each with its number of tabs, the one shown checked, and saving at the end.
+/// The current workspace's icon opens the list of all of them: each with its number of tabs, the
+/// one shown checked, and saving at the end. (Fork: the tabs' heading names it, and a click there
+/// folds the tabs, `tests/tabs_fold.rs`.)
 #[gpui::test]
-fn the_current_icon_and_the_heading_open_the_list(cx: &mut TestAppContext) {
+fn the_current_icon_opens_the_list(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx, TabLayout::Vertical);
     save_as(cx, "Home");
     open(&ws, cx, r"C:\x");
     save_as(cx, "Work");
     assert!(drawn(cx, "tabs-workspace"), "the heading names it");
-    for opener in [icon("Work"), "tabs-workspace".to_owned()] {
-        click(cx, &opener);
-        let labels = side_menus::labels(cx).unwrap_or_else(|| panic!("{opener} opens the list"));
-        assert_eq!(labels.len(), 3, "{labels:?}");
-        assert!(labels[0].starts_with("Home"), "{labels:?}");
-        assert!(labels[1].starts_with("Work"), "{labels:?}");
-        assert_eq!(labels[2], t!("workspaces.save_tabs"));
-        cx.simulate_keystrokes("escape");
-        refresh(cx);
-    }
     click(cx, &icon("Work"));
+    let labels = side_menus::labels(cx).expect("the list");
+    assert_eq!(labels.len(), 3, "{labels:?}");
+    assert!(labels[0].starts_with("Home"), "{labels:?}");
+    assert!(labels[1].starts_with("Work"), "{labels:?}");
+    assert_eq!(labels[2], t!("workspaces.save_tabs"));
     side_menus::pick_row(cx, 0);
     refresh(cx);
     let shown = ws.update(cx, |ws, cx| ws.shown_workspace_name(cx));
