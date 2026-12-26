@@ -1026,8 +1026,10 @@ fn nothing_is_said_where_there_are_no_other_items(cx: &mut TestAppContext) {
         );
         let props = labels.iter().position(|l| *l == *t!("menu.properties"));
         let after = &labels[props.expect("Arke's own rows are there") + 1..];
+        // One line, then the view row (personal fork) and the edit buttons.
         assert!(
-            matches!(after, [line, buttons] if line == "—" && buttons.starts_with('[')),
+            matches!(after, [line, view, edit]
+                if line == "—" && view.starts_with('[') && edit.starts_with('[')),
             "{labels:?}"
         );
         cx.simulate_keystrokes("escape");
