@@ -49,6 +49,8 @@
 - `sidebar/layout.rs`: 見出し(`tabs_heading`・`tabs_chevron`)と、一覧・仕切りの出し分け
 - `sidebar/sections.rs`: `Workspace::toggle_tabs_folded`
 - `sidebar/fit.rs`・`tabmove.rs`: 高さの扱い
+- `sidebar/tabs.rs`: 本家 0.15.1 で入った空きの確認(`room_check`)は、折りたたんでいる間は行わない。
+  見出しの下の狭い空きを束(#318)と見て、描き直しを求め続けてしまうため
 - `sidebar/foot.rs`: 見出しの下に一覧を開く `ListAt::Heading` を外した
 
 テストは `tests/tabs_fold.rs`。

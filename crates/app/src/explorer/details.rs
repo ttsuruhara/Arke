@@ -124,7 +124,7 @@ impl Explorer {
         self.view_mode == ViewMode::Details && !self.search.mode
     }
 
-    /// The size of a Details row's small text (dates, types, attributes…) and of the header.
+    /// The size of a Details row's small text (dates, types, sizes…) and of the header.
     pub(crate) fn cell_fs(&self) -> Pixels {
         if self.details_text() {
             theme::details_fs_12()
@@ -133,7 +133,7 @@ impl Explorer {
         }
     }
 
-    /// The size of a Details row's name (and of the Size column, which draws in it).
+    /// The size of a Details row's name.
     pub(crate) fn name_fs(&self) -> Pixels {
         if self.details_text() {
             theme::details_fs_14()
@@ -784,7 +784,7 @@ impl Explorer {
             }
             Col::Size => {
                 let text = super::view::cells::size_text(entry, self.folder_size(&entry.name)).0;
-                text_w(&text, name_fs)
+                text_w(&text, cell_fs)
             }
             Col::Type => text_w(&arke_core::format::type_label(entry), cell_fs),
             Col::Extension => text_w(&shown_extension(entry), cell_fs),
@@ -798,8 +798,8 @@ impl Explorer {
             Col::Dimensions => text_w(&self.dimensions_text(entry), cell_fs),
             Col::Length => text_w(&self.length_text(entry), cell_fs),
             Col::Bitrate => text_w(&self.bitrate_text(entry), cell_fs),
-            Col::Packed => text_w(&self.packed_text(entry), name_fs),
-            Col::Ratio => text_w(&self.ratio_text(entry), name_fs),
+            Col::Packed => text_w(&self.packed_text(entry), cell_fs),
+            Col::Ratio => text_w(&self.ratio_text(entry), cell_fs),
             // Only search results have it.
             Col::Location => px(0.),
         }
@@ -833,7 +833,7 @@ impl Explorer {
                 ),
                 Col::Size => text_w(
                     &super::view::cells::size_text(entry, self.hit_size(hit)).0,
-                    theme::fs_14(),
+                    theme::fs_12(),
                 ),
                 _ => px(0.),
             });
@@ -862,7 +862,7 @@ impl Explorer {
 
     /// A Details row's cells after Name, in the header's order.
     pub(super) fn detail_cells(&self, entry: &Entry) -> Vec<AnyElement> {
-        let (fs, name_fs) = (self.cell_fs(), self.name_fs());
+        let fs = self.cell_fs();
         self.detail_columns()
             .map(|col| {
                 let width = self.col_width(col);
@@ -876,9 +876,9 @@ impl Explorer {
                         let text = self.date_text(time, crate::prefs::full_dates());
                         date_cell(text, width).text_size(fs).into_any_element()
                     }
-                    Col::Size => {
-                        size_cell(entry, self.folder_size(&entry.name), width).into_any_element()
-                    }
+                    Col::Size => size_cell(entry, self.folder_size(&entry.name), width)
+                        .text_size(fs)
+                        .into_any_element(),
                     Col::Type => text_cell(col, (width, fs), arke_core::format::type_label(entry)),
                     Col::Extension => text_cell(col, (width, fs), shown_extension(entry)),
                     // In the UI font a dash is narrow, and `rw-------` reads as a short smudge.
@@ -891,11 +891,9 @@ impl Explorer {
                     Col::LinkTarget => self.link_target_cell(entry, (width, fs)),
                     Col::Dimensions => text_cell(col, (width, fs), self.dimensions_text(entry)),
                     Col::Length => text_cell(col, (width, fs), self.length_text(entry)),
-                    Col::Bitrate => text_div(col, (width, fs), self.bitrate_text(entry))
-                        .text_right()
-                        .into_any_element(),
-                    Col::Packed => number_cell(col, (width, name_fs), self.packed_text(entry)),
-                    Col::Ratio => number_cell(col, (width, name_fs), self.ratio_text(entry)),
+                    Col::Bitrate => number_cell(col, (width, fs), self.bitrate_text(entry)),
+                    Col::Packed => number_cell(col, (width, fs), self.packed_text(entry)),
+                    Col::Ratio => number_cell(col, (width, fs), self.ratio_text(entry)),
                     // Never listed after Name (Location only exists in search results).
                     Col::Name | Col::Location => div().into_any_element(),
                 }
@@ -1119,7 +1117,11 @@ fn text_cell(
 }
 
 /// A cell that reads like the Size column's: numbers, `size` high, at its right edge.
-fn number_cell(col: Col, (width, size): (Pixels, Pixels), text: String) -> AnyElement {
+fn number_cell(
+    col: Col,
+    (width, size): (Pixels, Pixels),
+    text: impl Into<SharedString>,
+) -> AnyElement {
     text_div(col, (width, size), text)
         .text_right()
         .into_any_element()
@@ -1138,7 +1140,7 @@ fn text_div(col: Col, (width, size): (Pixels, Pixels), text: impl Into<SharedStr
 }
 
 /// Width of `text` drawn in the UI font at `size` and `weight`.
-pub(super) fn text_width(
+pub(crate) fn text_width(
     window: &Window,
     text: &str,
     size: Pixels,

@@ -210,6 +210,23 @@ fn opened_again_the_tabs_are_a_list_and_no_stack(cx: &mut TestAppContext) {
     assert!(near(height(cx, LIST), tabs));
 }
 
+/// Folded with hardly any room under the heading, the window comes to rest: the check of the open
+/// list's room (`Sidebar::room_check`), which would be a stack's there, isn't asked.
+#[gpui::test]
+fn the_window_comes_to_rest_with_the_tabs_folded(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx, 6, 0, 560.);
+    for folded in [true, false] {
+        click(cx, "tabs-header");
+        assert_eq!(current(cx).tabs_folded, folded);
+        let mut frames = 0;
+        while cx.update(gpui::Window::simulate_next_frame) > 0 {
+            cx.run_until_parked();
+            frames += 1;
+            assert!(frames < 30, "folded {folded}: never comes to rest");
+        }
+    }
+}
+
 /// With the tabs first, or between two lists of sections, the ones under them move up.
 #[gpui::test]
 fn the_sections_under_the_folded_tabs_move_up(cx: &mut TestAppContext) {

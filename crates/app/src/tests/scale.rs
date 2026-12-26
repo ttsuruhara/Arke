@@ -170,6 +170,13 @@ fn details_text_size_applies_live_to_details_rows(cx: &mut TestAppContext) {
     assert_eq!(theme::scale_pct(), 100);
     assert_eq!(view.update(cx, |v, _| v.row_height()), row_before * 1.25);
     assert_eq!(view.update(cx, |v, _| v.cell_fs()), px(15.));
+    // The Size column follows it too, as large as the columns beside it.
+    cx.simulate_resize(gpui::size(px(1600.), px(800.)));
+    cx.run_until_parked();
+    let text = arke_core::format::format_size_column(1);
+    let size: &'static str = format!("size:a.txt:{text}").leak();
+    let mut line = |cell| cx.debug_bounds(cell).expect("drawn").size.height;
+    assert_eq!(line(size), line("cell-type"));
     set(cx, 80);
     assert_eq!(view.update(cx, |v, _| v.row_height()), row_before);
     assert_eq!(view.update(cx, |v, _| v.cell_fs()), theme::details_fs_12());

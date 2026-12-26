@@ -613,11 +613,8 @@ impl Sidebar {
             .frame(self.favorite_drag.pin_dragging);
         // The current folder's highlight travels to its row (or tile) when it changes (#605).
         self.places_glide.target(current.as_ref());
-        self.placed_below.set((
-            runs.below.contains(&Item::Favorites),
-            runs.below.contains(&Item::ThisPc),
-        ));
-        // This PC sets it again where it is drawn.
+        self.tiles_below.set(runs.below.contains(&Item::Favorites));
+        // This PC or Network sets it again where it is drawn.
         self.here_row.set(None);
         let (items, favorites_above) =
             self.place_rows(&runs.above, false, current.as_deref(), &places, cx);
@@ -627,6 +624,7 @@ impl Sidebar {
         self.keys.enter(Part::Below);
         let (below_items, favorites_below) =
             self.place_rows(&runs.below, !lead, current.as_deref(), &places, cx);
+        self.reveal_here();
         self.keys.enter(Part::Foot);
         let foot = self.render_foot(cx);
         self.keys.enter(Part::Above);
@@ -689,9 +687,8 @@ impl Sidebar {
         })
         .when(scrolled, |d| d.child(scroll_shadow()))
         // A drag resting near the top or bottom scrolls the places.
-        .children(crate::explorer::edge_scroller(
+        .children(crate::explorer::places_edge_scroller(
             self.places_scroll.clone(),
-            crate::explorer::ScrollAxis::Vertical,
             cx,
         ))
         // The same scrollbar as the tab list's (#427), in the gutter beside the rows, clear of the
@@ -867,6 +864,9 @@ impl Sidebar {
                     d.flex_1()
                         .min_h(least)
                         .child(fit::bounds_recorder(&self.fit.list_end))
+                        // After the recorder above, whose room it reads. Folded, the tabs are no
+                        // stack however little room there is, so there is nothing to ask for.
+                        .when(!folded, |d| d.child(self.room_check(stacked)))
                 })
                 .on_drop(self.on_window(Workspace::drop_tab_at_end)),
         );
@@ -900,9 +900,8 @@ impl Sidebar {
                 &self.places_below_scroll,
                 favorites_below,
             ))
-            .children(crate::explorer::edge_scroller(
+            .children(crate::explorer::places_edge_scroller(
                 self.places_below_scroll.clone(),
-                crate::explorer::ScrollAxis::Vertical,
                 cx,
             ))
             .child(
