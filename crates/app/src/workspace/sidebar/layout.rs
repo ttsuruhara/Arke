@@ -451,30 +451,25 @@ impl Sidebar {
 
     /// The tabs' heading: its title and the saved workspace's name, New tab, the workspaces and
     /// the button that puts the tabs on top. A section of its own, which Shift+Alt with Up and
-    /// Down and its menu move among the others (R-10). `count`: how many tabs there are, shown
-    /// after the title while they are stacked.
-    fn tabs_heading(&self, count: Option<usize>, cx: &gpui::App) -> AnyElement {
+    /// Down and its menu move among the others (R-10). A click folds the tabs to it or opens them
+    /// again (remembered), as the other sections' headings do (fork, `docs/fork/tabs-fold.md`).
+    /// `count`: how many tabs there are, shown after the title while they are stacked or `folded`.
+    fn tabs_heading(&self, count: Option<usize>, folded: bool, cx: &gpui::App) -> AnyElement {
         let layout = &self.props.tabs.layout;
-        let lists = crate::saved_workspaces::WorkspaceStore::try_global(cx)
-            .is_some_and(|store| !store.read(cx).workspaces().list().is_empty());
-        // The tabs don't collapse: they are what's open (hiding the whole sidebar makes room).
+        let counted = count.is_some();
         // New tab is a button in the heading, so the row it took goes to the tabs (#301).
         let header = div()
             .id("tabs-header")
             .debug_selector(|| "tabs-header".to_owned())
-            .a11y(
-                gpui::Role::Heading,
-                super::super::saved::tabs_label_of(self.props.workspace_name.clone()),
-            )
-            // With workspaces saved, a click lists them, as on the current one's icon at the foot.
-            .when(lists, |d| {
-                d.cursor_pointer()
-                    .hover(|s| s.bg(theme::wash()))
-                    .child(self.heading_at.noted())
-                    .on_click(self.on_window(|this, _: &ClickEvent, _, cx| {
-                        this.open_workspace_list(super::foot::ListAt::Heading, cx);
-                    }))
+            .a11y_button(super::super::saved::tabs_label_of(
+                self.props.workspace_name.clone(),
+            ))
+            .a11y_open_close(!folded, self.workspace.clone(), |this, _, cx| {
+                this.toggle_tabs_folded(cx);
             })
+            .group("tabs-header")
+            .cursor_pointer()
+            .on_click(self.on_window(|this, _: &ClickEvent, _, cx| this.toggle_tabs_folded(cx)))
             // Where the layout editor finds the tabs' section (`layout/marks.rs`).
             .map(|d| {
                 use crate::layout::marks::{Mark, mark};
@@ -525,10 +520,19 @@ impl Sidebar {
                                     .text_size(theme::fs_12())
                                     .text_color(theme::text_subtle())
                                     .child(n.to_string())
-                            })),
+                            }))
+                            .child(self.tabs_chevron(folded, counted)),
                     )
-                    .child(self.new_tab_button(cx))
-                    .child(tab_layout_button(false)),
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            // A click on a button doesn't fold the tabs too.
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .child(self.new_tab_button(cx))
+                            .child(tab_layout_button(false)),
+                    ),
             });
         self.nav_row(
             header,
@@ -536,15 +540,13 @@ impl Sidebar {
             false,
             || NavRow {
                 depth: 0,
-                expanded: None,
-                // The saved workspaces; without any, nothing: the tabs are the rows under it,
-                // reached with the mouse or Ctrl+Tab.
-                open: Rc::new(move |this, _, cx| {
-                    if lists {
-                        this.open_workspace_list(super::foot::ListAt::Heading, cx);
+                expanded: Some(!folded),
+                open: Rc::new(|this, _, cx| this.toggle_tabs_folded(cx)),
+                expand: Some(Rc::new(move |this, want, cx| {
+                    if want == folded {
+                        this.toggle_tabs_folded(cx);
                     }
-                }),
-                expand: None,
+                })),
                 menu: Some(Rc::new(|this, cx| this.tabs_heading_menu(cx))),
                 pin: None,
                 section: Some(Item::Tabs),
@@ -552,6 +554,27 @@ impl Sidebar {
             self.workspace.clone(),
         )
         .into_any_element()
+    }
+
+    /// The chevron after the tabs' title (and their count, when `counted`), as the other sections'
+    /// have it ([`Self::section_header`]): on hover, and always while `folded`.
+    fn tabs_chevron(&self, folded: bool, counted: bool) -> Div {
+        div()
+            .debug_selector(|| "tabs-chevron".to_owned())
+            .h(theme::h_row_side())
+            .ml(if counted { theme::s_4() } else { -theme::s_4() })
+            .flex()
+            .flex_none()
+            .items_center()
+            .when(!folded, |d| {
+                d.invisible()
+                    .group_hover("tabs-header", gpui::Styled::visible)
+            })
+            .child(super::sections::heading_chevron(
+                "tabs-header",
+                folded,
+                Some(&self.tabs_cue),
+            ))
     }
 
     /// The places, then the tabs with their heading (with tabs in the sidebar), in the order the
@@ -623,11 +646,15 @@ impl Sidebar {
             .flex()
             .flex_col()
             .gap(theme::s_2());
+        let folded = !horizontal && SettingsStore::global(cx).read(cx).settings.tabs_folded;
         // The line between the places and the tabs dragged (now, or before): the places take
-        // at most that height, as far as the tabs' three rows leave room.
-        let split = (!horizontal).then(|| self.places_split(cx)).flatten();
+        // at most that height, as far as the tabs' three rows leave room. Not with the tabs folded:
+        // there is nothing to leave room for.
+        let split = (!horizontal && !folded)
+            .then(|| self.places_split(cx))
+            .flatten();
         // How far each list may give way, from last frame's heights (`fit.rs`).
-        let floors = self.fit_floors(horizontal, &runs, split);
+        let floors = self.fit_floors(horizontal, folded, &runs, split);
         let two_rows = theme::h_row_side() * 2.;
         let shrink = fit::Shrink::of(floors.is_some());
         let places_area = scrolling_over(
@@ -727,11 +754,20 @@ impl Sidebar {
         }
         // Too little room for two tabs: one card for them all (#318), with their count by the
         // heading.
-        let stacked = self.tabs_stacked(runs.below_drawn);
+        self.props.tabs.layout.borrow_mut().set_folded(folded);
+        let stacked = !folded && self.tabs_stacked(runs.below_drawn);
+        let count = (stacked || folded).then_some(self.props.tabs.rows.len());
         let sidebar = sidebar
-            .when(runs.above_drawn, |d| d.child(self.render_places_split(cx)))
-            .child(self.tabs_heading(stacked.then_some(self.props.tabs.rows.len()), cx));
-        let sidebar = if stacked {
+            .when(runs.above_drawn, |d| {
+                d.child(self.render_places_split(folded, cx))
+            })
+            .child(self.tabs_heading(count, folded, cx));
+        let sidebar = if folded {
+            // Opened again, the highlight is on the active tab at once.
+            let tabs = &self.props.tabs;
+            self.tabs_glide[0].rest(tabs.rows.get(tabs.active).map(|t| t.id).as_ref());
+            sidebar
+        } else if stacked {
             sidebar.child(self.render_tab_stack(cx))
         } else {
             let tabs = &self.props.tabs;
@@ -820,10 +856,10 @@ impl Sidebar {
                 // Stacked, a tab dropped on the stack goes to the end already: this space gives
                 // its least height to the places (it only grows once they have all of theirs).
                 // The same while the tabs scroll (#1631): a tab let go over the last one lands
-                // last, and the gaps between rows take drops too.
+                // last, and the gaps between rows take drops too. And while the tabs are folded.
                 .when(!runs.below_drawn, |d| {
                     let room = self.props.tabs.layout.borrow().list_room();
-                    let least = if stacked {
+                    let least = if stacked || folded {
                         px(0.)
                     } else {
                         Self::end_strip_least(self.props.tabs.rows.len(), room)
@@ -838,7 +874,7 @@ impl Sidebar {
             return sidebar.children(foot);
         }
         // With the tabs first, the line that sets their height is under them (#1866).
-        let sidebar = sidebar.when(lead, |d| d.child(self.render_places_split(cx)));
+        let sidebar = sidebar.when(lead, |d| d.child(self.render_places_split(folded, cx)));
         // The sections moved below the tabs, right under them, scrolling on their own as the
         // places above do.
         let sidebar = sidebar.child(
@@ -918,8 +954,9 @@ impl Sidebar {
 
     /// The line between the places and the tabs (vertical tabs): dragged, it sets how tall the
     /// places are, as the pinned tabs' line in Firefox does; double-clicked, the room is shared
-    /// by itself again. Always a faint line, so it can be found; brighter under the mouse.
-    fn render_places_split(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// by itself again. Always a faint line, so it can be found; brighter under the mouse. With
+    /// the tabs `folded` it only parts them from the places: there is no height to set.
+    fn render_places_split(&self, folded: bool, cx: &mut Context<Self>) -> AnyElement {
         // Easy to take hold of: the whole strip, not only the line drawn in it.
         let hit = div().flex_none().h(px(9.)).flex().items_center();
         let line = div()
@@ -928,6 +965,9 @@ impl Sidebar {
             .h(px(2.))
             .rounded(theme::R_FULL)
             .bg(theme::line());
+        if folded {
+            return hit.child(line).into_any_element();
+        }
         Splitter::new("sidebar-split", gpui::CursorStyle::ResizeRow)
             .round(true)
             .dragging(self.places_divider.is_some())

@@ -333,6 +333,17 @@ impl Workspace {
         items
     }
 
+    /// Folds the vertical tabs to their heading or opens them again (remembered), as
+    /// [`Self::toggle_section`] does a section of places.
+    pub(super) fn toggle_tabs_folded(&mut self, cx: &mut Context<Self>) {
+        self.sidebar
+            .update(cx, |sidebar, _| sidebar.tabs_cue.fire());
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.tabs_folded = !st.tabs_folded, cx);
+        });
+        cx.notify();
+    }
+
     /// Collapses a section or expands it again. This PC expanded again catches up with the
     /// current folder.
     fn toggle_section(&mut self, section: SidebarSection, cx: &mut Context<Self>) {

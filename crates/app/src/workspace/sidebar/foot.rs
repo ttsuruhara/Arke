@@ -635,7 +635,7 @@ impl Sidebar {
             let name = name.clone();
             Rc::new(move |this, window, cx| {
                 if now {
-                    this.open_workspace_list(ListAt::Icon, cx);
+                    this.open_workspace_list(cx);
                 } else {
                     this.open_saved_workspace(&name, window, cx);
                 }
@@ -678,7 +678,7 @@ impl Sidebar {
         };
         let open: Open = Rc::new(move |this, window, cx| {
             if now {
-                this.open_workspace_list(ListAt::Icon, cx);
+                this.open_workspace_list(cx);
             } else {
                 this.open_unsaved_tabs(window, cx);
             }
@@ -810,15 +810,6 @@ impl Sidebar {
     }
 }
 
-/// Which control the list of workspaces opens at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::workspace) enum ListAt {
-    /// The current one's icon in the bottom row: over it.
-    Icon,
-    /// The tabs' heading: under it.
-    Heading,
-}
-
 impl Workspace {
     /// "More workspaces…", the title row's button and the command: the list of every workspace,
     /// at the current one's icon, or at what stands for the workspaces where that isn't drawn.
@@ -845,18 +836,12 @@ impl Workspace {
         Bounds::new(at, gpui::Size::default())
     }
 
-    /// The list of every workspace, with the one shown now checked, and saving these tabs as one.
-    pub(in crate::workspace) fn open_workspace_list(&mut self, at: ListAt, cx: &mut Context<Self>) {
+    /// The list of every workspace, with the one shown now checked, and saving these tabs as one,
+    /// over the current one's icon in the bottom row.
+    pub(in crate::workspace) fn open_workspace_list(&mut self, cx: &mut Context<Self>) {
         let items = self.workspace_list(cx);
-        let place = {
-            let sidebar = self.sidebar.read(cx);
-            match at {
-                ListAt::Icon => sidebar.foot_here.get().map(MenuAt::Above),
-                ListAt::Heading => sidebar.heading_at.get().map(MenuAt::Below),
-            }
-        };
-        if let Some(place) = place {
-            self.open_sidebar_menu_at(place, items, cx);
+        if let Some(icon) = self.sidebar.read(cx).foot_here.get() {
+            self.open_sidebar_menu_at(MenuAt::Above(icon), items, cx);
         }
     }
 
