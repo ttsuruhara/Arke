@@ -151,6 +151,7 @@ mod tab_drag;
 mod tab_menu;
 mod tab_strip;
 mod tabs;
+mod tabs_fold;
 mod tags;
 mod taken_name;
 mod tests_columns;

@@ -70,6 +70,8 @@ pub(super) struct TabLayoutCache {
     /// [`Self::list_room`] of the last frame that drew the vertical list, kept past [`Self::clear`]:
     /// the sidebar decides on it while the frame being drawn hasn't recorded anything yet.
     room: Option<Pixels>,
+    /// The vertical list was folded to its heading as last drawn.
+    folded: bool,
 }
 
 impl TabLayoutCache {
@@ -78,6 +80,18 @@ impl TabLayoutCache {
         self.room = self.drawn_room().or(self.room);
         self.slots.clear();
         self.area.clear();
+    }
+
+    /// The vertical list is drawn folded to its heading, or open. As that changes, what was drawn
+    /// before is forgotten: the room under a folded heading says nothing of the open list's (it
+    /// would be drawn as a stack), and tabs no longer drawn take no drops.
+    pub(super) fn set_folded(&mut self, folded: bool) {
+        if self.folded != folded {
+            *self = Self {
+                folded,
+                ..Self::default()
+            };
+        }
     }
 
     /// The vertical list's room as last drawn: from under its heading to the bottom of the space

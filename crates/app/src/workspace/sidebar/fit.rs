@@ -213,10 +213,12 @@ pub(super) fn bounds_recorder(slot: &Rc<Cell<Option<Bounds<Pixels>>>>) -> AnyEle
 
 impl Sidebar {
     /// The least heights of the places' lists this frame ([`floors`]), from last frame's. A list
-    /// not drawn now forgets its height, so it isn't taken for one drawn later.
+    /// not drawn now forgets its height, so it isn't taken for one drawn later. The tabs `folded`
+    /// to their heading take no height and are kept none.
     pub(super) fn fit_floors(
         &self,
         horizontal: bool,
+        folded: bool,
         runs: &SectionRuns,
         split: Option<Pixels>,
     ) -> Option<Floors> {
@@ -230,6 +232,9 @@ impl Sidebar {
             }
             return None;
         }
+        if folded {
+            fit.tabs.set(Some(ListShape::default()));
+        }
         if !runs.above_drawn {
             fit.above.set(None);
         }
@@ -240,7 +245,7 @@ impl Sidebar {
         } else {
             fit.below.set(None);
             fit.space.set(None);
-            (&fit.list_end, theme::s_32())
+            (&fit.list_end, if folded { px(0.) } else { theme::s_32() })
         };
         let drawn = |slot: &std::cell::Cell<Option<ListShape>>, on: bool| {
             if on { slot.get().map(Some) } else { Some(None) }
@@ -263,7 +268,9 @@ impl Sidebar {
         // With the tabs first in the sidebar and the line under them not dragged, they keep room
         // for a few more (#1866), which the list below leaves them too.
         let tab_count = self.props.tabs.rows.len();
-        let tabs_least = if !runs.above_drawn && runs.below_drawn && split.is_none() {
+        let tabs_least = if folded {
+            px(0.)
+        } else if !runs.above_drawn && runs.below_drawn && split.is_none() {
             Workspace::tab_lead_min_height(tab_count)
         } else {
             Workspace::tab_list_min_height(tab_count)

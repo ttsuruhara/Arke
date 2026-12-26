@@ -617,6 +617,8 @@ pub(crate) struct Sidebar {
     pub(super) grid_height: std::cell::Cell<Option<f32>>,
     /// A section heading was just clicked: its chevron turns and, expanding, its rows drop in.
     pub(super) section_cue: (Option<crate::settings::SidebarSection>, crate::motion::Cue),
+    /// The tabs' heading was just clicked: its chevron turns.
+    pub(super) tabs_cue: crate::motion::Cue,
     /// A group's title was just clicked (its name): the same for its favorites.
     pub(super) group_cue: (Option<String>, crate::motion::Cue),
     /// The Shelf row was just clicked: the same for its items.
@@ -629,10 +631,9 @@ pub(crate) struct Sidebar {
     /// once each time it changes.
     pub(super) foot_scroll: gpui::ScrollHandle,
     foot_revealed: std::cell::RefCell<Option<(Option<String>, usize)>>,
-    /// Where the current workspace's icon and the tabs' heading are: their list opens there. The
+    /// Where the current workspace's icon is: the list of them opens there. The
     /// bottom row (the full sidebar's only) and its "+": a workspace's card does.
     foot_here: foot::Place,
-    heading_at: foot::Place,
     pub(super) foot_row: foot::Place,
     pub(super) foot_plus: foot::Place,
     /// A cue drawn in the sidebar is still playing: the sidebar's `render` asks for the next
@@ -716,6 +717,7 @@ impl Sidebar {
             tiles_item: std::cell::Cell::new(0),
             grid_height: std::cell::Cell::new(None),
             section_cue: (None, crate::motion::Cue::default()),
+            tabs_cue: crate::motion::Cue::default(),
             group_cue: (None, crate::motion::Cue::default()),
             shelf_cue: crate::motion::Cue::default(),
             swell: crate::motion::Swell::default(),
@@ -723,7 +725,6 @@ impl Sidebar {
             foot_scroll: ScrollHandle::new(),
             foot_revealed: std::cell::RefCell::default(),
             foot_here: foot::Place::default(),
-            heading_at: foot::Place::default(),
             foot_row: foot::Place::default(),
             foot_plus: foot::Place::default(),
             frame_wanted: std::cell::Cell::new(false),
@@ -1319,12 +1320,7 @@ impl Render for Sidebar {
         crate::redraw::drawing(cx.entity_id());
         self.window_scale.set(window.scale_factor());
         // Each is noted again where it is drawn, if it still is.
-        for place in [
-            &self.foot_here,
-            &self.heading_at,
-            &self.foot_row,
-            &self.foot_plus,
-        ] {
+        for place in [&self.foot_here, &self.foot_row, &self.foot_plus] {
             place.forget();
         }
         // The layout editor open: the places' rows note where they are, to slide when the

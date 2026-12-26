@@ -100,7 +100,8 @@ pub(crate) struct RemovedFavorite {
 }
 
 /// A sidebar section. Favorites, the Windows folders, This PC and Network collapse to their
-/// heading; Home and the Recycle Bin (their rows) never collapse, nor do the tabs. Every one but
+/// heading; Home and the Recycle Bin (their rows) never collapse, and the tabs do on their own
+/// (`Settings::tabs_folded`). Every one but
 /// the tabs can be hidden (#323); the tiles belong to Favorites. The Shelf hides but doesn't
 /// collapse here: its own row opens and closes its items.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1188,6 +1189,9 @@ pub(crate) struct Settings {
     /// Sidebar sections collapsed to their heading. Before 0.8 only This PC could collapse
     /// (`this_pc_collapsed`, see [`Settings::migrate_this_pc_collapsed`]).
     pub(crate) collapsed_sections: Vec<SidebarSection>,
+    /// Fork: the vertical tabs are folded to their heading, as the sections above fold
+    /// (`docs/fork/tabs-fold.md`).
+    pub(crate) tabs_folded: bool,
     /// Sidebar sections hidden from their heading's menu, shown again from the menu of the
     /// sidebar's empty space (#323).
     pub(crate) hidden_sections: Vec<SidebarSection>,
@@ -1604,6 +1608,7 @@ impl Default for Settings {
             sidebar_peek: false,
             sidebar_follow: false,
             collapsed_sections: Vec::new(),
+            tabs_folded: false,
             hidden_sections: Vec::new(),
             hidden_places: Vec::new(),
             place_order: Vec::new(),
@@ -4676,6 +4681,22 @@ mod tests {
         };
         let back: Settings = serde_json::from_str(&serde_json::to_string(&on).unwrap()).unwrap();
         assert!(back.one_tab_on_move);
+    }
+
+    /// Fork: the vertical tabs are open by default, also in a settings file from before they
+    /// folded, and folded they stay so.
+    #[test]
+    fn the_tabs_stay_folded_only_when_they_were() {
+        assert!(!Settings::default().tabs_folded);
+        let old: Settings = serde_json::from_str(r#"{"collapsed_sections": ["tabs"]}"#).unwrap();
+        assert!(!old.tabs_folded);
+        let folded = Settings {
+            tabs_folded: true,
+            ..Settings::default()
+        };
+        let back: Settings =
+            serde_json::from_str(&serde_json::to_string(&folded).unwrap()).unwrap();
+        assert!(back.tabs_folded);
     }
 
     /// Fork: opening sidebar folders in a new tab on a click is off by default, also in a

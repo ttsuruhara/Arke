@@ -247,10 +247,10 @@ fn sections_collapse_independently(cx: &mut TestAppContext) {
         current(cx).collapsed_sections,
         vec![SidebarSection::Network]
     );
-    // The tabs don't collapse.
+    // The tabs fold on their own (fork, `tests/tabs_fold.rs`).
     let at = bounds(cx, "tabs-header").center();
     click(cx, at);
-    assert!(drawn(cx, "sidebar-tabs-frame"));
+    assert!(!drawn(cx, "sidebar-tabs-frame"));
     assert_eq!(
         current(cx).collapsed_sections,
         vec![SidebarSection::Network]
