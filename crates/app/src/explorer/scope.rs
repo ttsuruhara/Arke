@@ -1448,6 +1448,20 @@ impl Explorer {
             .into_any_element()
     }
 
+    /// What the scope searched in now does, under the segments (index status for "this PC").
+    fn scope_hint(&self, cx: &App) -> String {
+        match self.scope() {
+            Scope::Here => t!("scope.here_hint").to_string(),
+            Scope::Subfolders => self.search_in_name().map_or_else(
+                || t!("scope.subfolders_hint").to_string(),
+                |name| t!("scope.search_in_hint", name = name).to_string(),
+            ),
+            Scope::Computer => {
+                index_status_text(cx).unwrap_or_else(|| t!("scope.computer_off").into_owned())
+            }
+        }
+    }
+
     /// The search panel below the focused box (floats over the content): where to search, what
     /// that scope does (index status for "this PC"), the filters, and a keyboard hint.
     pub(super) fn render_scope_strip(
@@ -1473,16 +1487,7 @@ impl Explorer {
                 cx,
             )
         });
-        let hint = match current {
-            Scope::Here => t!("scope.here_hint").to_string(),
-            Scope::Subfolders => self.search_in_name().map_or_else(
-                || t!("scope.subfolders_hint").to_string(),
-                |name| t!("scope.search_in_hint", name = name).to_string(),
-            ),
-            Scope::Computer => {
-                index_status_text(cx).unwrap_or_else(|| t!("scope.computer_off").into_owned())
-            }
-        };
+        let hint = self.scope_hint(cx);
         let status = div()
             .min_h(theme::s_24())
             .flex()
