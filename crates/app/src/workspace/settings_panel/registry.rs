@@ -20,7 +20,7 @@ use super::rows::{self, group_with, needs};
 use super::{
     Page, SettingsPanel, about, appearance, arrangement, color_pick, context_menu, file_hover,
     files, general, header_colors, hidden_color, own_commands, reset, search, search_color,
-    search_page, shortcuts, sorting, startup, tab_area, tabs_sidebar,
+    search_page, shortcuts, sidebar_hover, sorting, startup, tab_area, tabs_sidebar,
 };
 use crate::assets::Icon;
 use crate::settings::{HomePart, NewTabAction, Settings, StartLocation};
@@ -634,7 +634,7 @@ pub(super) static ROWS: &[Row] = &[
     .sub()
     .words(&["hover", "opacity", "strength"])
     .holds(plain!(file_hover_opacity, |s| file_hover::opacity_label(
-        s.file_hover_opacity,
+        s.file_hover_opacity.percent(),
         s.file_hover_color
     ))),
     Row::new(
@@ -648,9 +648,41 @@ pub(super) static ROWS: &[Row] = &[
     .holds(plain!(file_hover_color, |s| Cow::Owned(
         color_pick::chosen_label(color_pick::Pick::Hover, s)
     ))),
-    // Fork: the name color of hidden items.
+    // Fork: the hover of the sidebar's places, in the same three rows
+    // (`docs/fork/sidebar-hover-color.md`).
     Row::new(
         (P::Appearance, G::Colors, 35),
+        "sidebar-hover",
+        "settings.sidebar_hover",
+        sidebar_hover::sidebar_hover,
+    )
+    .words(&["hover", "highlight", "mouse", "pointer", "favorites"]),
+    Row::new(
+        (P::Appearance, G::Colors, 36),
+        "sidebar-hover-opacity",
+        "settings.sidebar_hover_opacity",
+        sidebar_hover::sidebar_hover_opacity,
+    )
+    .sub()
+    .words(&["hover", "opacity", "strength", "favorites"])
+    .holds(plain!(
+        sidebar_hover_opacity,
+        |s| file_hover::opacity_label(s.sidebar_hover_opacity.percent(), s.sidebar_hover_color)
+    )),
+    Row::new(
+        (P::Appearance, G::Colors, 37),
+        "sidebar-hover-color",
+        "settings.sidebar_hover_color",
+        sidebar_hover::sidebar_hover_color,
+    )
+    .sub()
+    .words(&["hover", "color", "colour", "custom", "favorites"])
+    .holds(plain!(sidebar_hover_color, |s| Cow::Owned(
+        color_pick::chosen_label(color_pick::Pick::SidebarHover, s)
+    ))),
+    // Fork: the name color of hidden items.
+    Row::new(
+        (P::Appearance, G::Colors, 38),
         "hidden-color",
         "settings.hidden_color",
         hidden_color::hidden_color,
@@ -662,7 +694,7 @@ pub(super) static ROWS: &[Row] = &[
     // Fork: the Details header's colors and its column dividers, under the hidden items' color.
     // The title row holds nothing; each of its lines is reset on its own.
     Row::new(
-        (P::Appearance, G::Colors, 36),
+        (P::Appearance, G::Colors, 39),
         "header-colors",
         "settings.header_colors",
         header_colors::header_colors,
@@ -671,7 +703,7 @@ pub(super) static ROWS: &[Row] = &[
         "column", "header", "details", "color", "colour", "divider", "line",
     ]),
     Row::new(
-        (P::Appearance, G::Colors, 37),
+        (P::Appearance, G::Colors, 40),
         "header-background",
         "settings.header_background",
         header_colors::header_background,
@@ -685,7 +717,7 @@ pub(super) static ROWS: &[Row] = &[
         )
     ))),
     Row::new(
-        (P::Appearance, G::Colors, 38),
+        (P::Appearance, G::Colors, 41),
         "header-text",
         "settings.header_text",
         header_colors::header_text,
@@ -699,7 +731,7 @@ pub(super) static ROWS: &[Row] = &[
         )
     ))),
     Row::new(
-        (P::Appearance, G::Colors, 39),
+        (P::Appearance, G::Colors, 42),
         "header-dividers",
         "settings.header_dividers",
         header_colors::header_dividers,
@@ -710,7 +742,7 @@ pub(super) static ROWS: &[Row] = &[
         s.detail_column_dividers.0
     ))),
     Row::new(
-        (P::Appearance, G::Colors, 40),
+        (P::Appearance, G::Colors, 43),
         "header-divider-color",
         "settings.header_divider_color",
         header_colors::header_divider_color,
@@ -725,14 +757,14 @@ pub(super) static ROWS: &[Row] = &[
     ))),
     // Fork: the search boxes' colors, under the header's, laid out as they are.
     Row::new(
-        (P::Appearance, G::Colors, 41),
+        (P::Appearance, G::Colors, 44),
         "search-colors",
         "settings.search_colors",
         search_color::search_colors,
     )
     .words(&["search", "box", "field", "color", "colour"]),
     Row::new(
-        (P::Appearance, G::Colors, 42),
+        (P::Appearance, G::Colors, 45),
         "search-background",
         "settings.search_background",
         search_color::search_background,
@@ -746,7 +778,7 @@ pub(super) static ROWS: &[Row] = &[
         )
     ))),
     Row::new(
-        (P::Appearance, G::Colors, 43),
+        (P::Appearance, G::Colors, 46),
         "search-text",
         "settings.search_text",
         search_color::search_text,
@@ -761,7 +793,7 @@ pub(super) static ROWS: &[Row] = &[
     ))),
     // Fork: what is behind the tabs, wherever they are.
     Row::new(
-        (P::Appearance, G::Colors, 44),
+        (P::Appearance, G::Colors, 47),
         "tab-area-background",
         "settings.tab_area_background",
         tab_area::tab_area_background,
@@ -773,7 +805,7 @@ pub(super) static ROWS: &[Row] = &[
     // The window background: the material (Windows 11), and the tint as its line, or the card's
     // own row where there is no material.
     Row::new(
-        (P::Appearance, G::Colors, 45),
+        (P::Appearance, G::Colors, 48),
         "material",
         "settings.material",
         appearance::material,

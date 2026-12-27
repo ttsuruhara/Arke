@@ -93,14 +93,14 @@ fn hidden_color_code_applies_whole_codes(cx: &mut TestAppContext) {
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
     settings_category(cx, &t!("settings.appearance"));
-    // The default: the code is under "Custom" (the third, after the accent's and the file hover's),
-    // closed.
+    // The default: the code is under "Custom" (the fourth, after the accent's and the two
+    // hovers'), closed.
     assert!(cx.debug_bounds("hidden-color-code").is_none());
     screen::connect(cx);
     let custom = screen::Screen::read(cx)
         .with_role("Button")
         .filter(|n| n.label() == t!("settings.custom"))
-        .nth(2)
+        .nth(3)
         .expect("the hidden items' color should have its own Custom")
         .id();
     cx.simulate_a11y_action(custom, gpui::AccessibleAction::Expand);
@@ -197,13 +197,13 @@ fn header_color_codes_apply_to_their_own_color(cx: &mut TestAppContext) {
         cx.debug_bounds("header-colors-faint").is_none(),
         "the theme's header reads"
     );
-    // The Customs: the accent's, the file hover's, the hidden items', then the header's background
-    // (the fourth).
+    // The Customs: the accent's, the two hovers', the hidden items', then the header's background
+    // (the fifth).
     screen::connect(cx);
     let custom = screen::Screen::read(cx)
         .with_role("Button")
         .filter(|n| n.label() == t!("settings.custom"))
-        .nth(3)
+        .nth(4)
         .expect("the header's background should have its own Custom")
         .id();
     cx.simulate_a11y_action(custom, gpui::AccessibleAction::Expand);

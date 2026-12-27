@@ -108,7 +108,7 @@ impl super::sidebar::Sidebar {
             .rounded(theme::r_8())
             .cursor_pointer()
             .when(open, |d| d.bg(theme::selection()))
-            .when(!open, |d| d.hover(|s| s.bg(theme::wash())))
+            .when(!open, |d| d.hover(|s| s.bg(theme::sidebar_hover())))
             // The look of the sections' headings under it.
             .child(super::sidebar::section_label(
                 "open-home",

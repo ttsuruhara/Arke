@@ -64,6 +64,7 @@ mod search;
 mod search_color;
 mod search_page;
 mod shortcuts;
+mod sidebar_hover;
 mod sorting;
 mod startup;
 mod tab_area;

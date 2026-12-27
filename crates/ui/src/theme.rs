@@ -2051,10 +2051,11 @@ fn file_selection_color(
     percent.map_or(wash, |v| alpha(wash, f32::from(v) / 100.))
 }
 
-// File list hover alone (fork: docs/fork/file-hover-color.md). Menus, buttons and other
+// The hovers of the file list and of the sidebar's places, each chosen on its own (fork:
+// docs/fork/file-hover-color.md, docs/fork/sidebar-hover-color.md). Menus, buttons and other
 // controls keep `wash()`.
 
-/// The color a hovered file is washed with.
+/// The color a hovered file or place is washed with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HoverTint {
     /// The theme's ink, as `wash()`.
@@ -2066,57 +2067,95 @@ pub enum HoverTint {
     Color(u32),
 }
 
-/// How hovered files are washed, as the settings say.
+/// How hovered files or places are washed, as the settings say.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct FileHover {
+pub struct HoverLook {
     /// The color laid over the row.
     pub tint: HoverTint,
-    /// Opacity in percent; `None` follows the theme (see [`default_file_hover_alpha`]).
+    /// Opacity in percent; `None` follows the theme (see [`default_hover_alpha`]).
     pub percent: Option<u8>,
 }
 
-/// The hover's color: `NO_ACCENT` for the theme's, [`HOVER_ACCENT`] for the accent, else RGB.
-static FILE_HOVER_TINT: AtomicU32 = AtomicU32::new(NO_ACCENT);
-/// The hover's opacity in percent; zero follows the theme.
-static FILE_HOVER_PERCENT: AtomicU8 = AtomicU8::new(0);
+/// A [`HoverLook`] every window shares.
+struct HoverCell {
+    /// `NO_ACCENT` for the theme's color, [`HOVER_ACCENT`] for the accent, else RGB.
+    tint: AtomicU32,
+    /// The opacity in percent; zero follows the theme.
+    percent: AtomicU8,
+}
+
+impl HoverCell {
+    const fn new() -> Self {
+        Self {
+            tint: AtomicU32::new(NO_ACCENT),
+            percent: AtomicU8::new(0),
+        }
+    }
+
+    /// Returns whether it changed; windows must repaint if so.
+    fn set(&self, look: HoverLook) -> bool {
+        let tint = match look.tint {
+            HoverTint::Theme => NO_ACCENT,
+            HoverTint::Accent => HOVER_ACCENT,
+            HoverTint::Color(rgb) => rgb & 0x00ff_ffff,
+        };
+        let percent = look.percent.unwrap_or_default();
+        let mut changed = self.tint.swap(tint, Ordering::Relaxed) != tint;
+        changed |= self.percent.swap(percent, Ordering::Relaxed) != percent;
+        if changed {
+            touch();
+        }
+        changed
+    }
+
+    fn get(&self) -> HoverLook {
+        let percent = self.percent.load(Ordering::Relaxed);
+        HoverLook {
+            tint: match self.tint.load(Ordering::Relaxed) {
+                NO_ACCENT => HoverTint::Theme,
+                HOVER_ACCENT => HoverTint::Accent,
+                rgb => HoverTint::Color(rgb),
+            },
+            percent: (percent != 0).then_some(percent),
+        }
+    }
+}
+
+static FILE_HOVER: HoverCell = HoverCell::new();
+static SIDEBAR_HOVER: HoverCell = HoverCell::new();
 const HOVER_ACCENT: u32 = 0x0100_0000;
 /// The opacity a chosen color (a swatch or a custom one) is washed with when the theme decides:
 /// the theme's own 4.5–5% leaves most swatches too faint to see.
 const CHOSEN_HOVER_ALPHA: f32 = 0.08;
 
 /// Sets how hovered files are washed. Returns whether it changed; windows must repaint if so.
-pub fn set_file_hover(look: FileHover) -> bool {
-    let tint = match look.tint {
-        HoverTint::Theme => NO_ACCENT,
-        HoverTint::Accent => HOVER_ACCENT,
-        HoverTint::Color(rgb) => rgb & 0x00ff_ffff,
-    };
-    let percent = look.percent.unwrap_or_default();
-    let mut changed = FILE_HOVER_TINT.swap(tint, Ordering::Relaxed) != tint;
-    changed |= FILE_HOVER_PERCENT.swap(percent, Ordering::Relaxed) != percent;
-    if changed {
-        touch();
-    }
-    changed
+pub fn set_file_hover(look: HoverLook) -> bool {
+    FILE_HOVER.set(look)
 }
 
-fn file_hover_tint() -> HoverTint {
-    match FILE_HOVER_TINT.load(Ordering::Relaxed) {
-        NO_ACCENT => HoverTint::Theme,
-        HOVER_ACCENT => HoverTint::Accent,
-        rgb => HoverTint::Color(rgb),
-    }
+/// Sets how the sidebar's hovered places are washed. Returns whether it changed; windows must
+/// repaint if so.
+pub fn set_sidebar_hover(look: HoverLook) -> bool {
+    SIDEBAR_HOVER.set(look)
 }
 
-/// The opacity "the theme's default" stands for with `tint` in the current theme, for Settings.
-pub fn default_file_hover_alpha(tint: HoverTint) -> f32 {
-    file_hover_alpha(p(), tint, None)
+/// The opacity "the theme's default" stands for with `tint` in the current theme, for Settings:
+/// a hovered file's, and a row's of the sidebar.
+pub fn default_hover_alpha(tint: HoverTint) -> f32 {
+    hover_alpha(
+        p().a_wash,
+        HoverLook {
+            tint,
+            percent: None,
+        },
+    )
 }
 
-fn file_hover_alpha(palette: &Palette, tint: HoverTint, percent: Option<u8>) -> f32 {
-    percent.map_or(
-        match tint {
-            HoverTint::Theme | HoverTint::Accent => palette.a_wash,
+/// `theme_alpha`: the opacity of the theme's own hover there.
+fn hover_alpha(theme_alpha: f32, look: HoverLook) -> f32 {
+    look.percent.map_or(
+        match look.tint {
+            HoverTint::Theme | HoverTint::Accent => theme_alpha,
             HoverTint::Color(_) => CHOSEN_HOVER_ALPHA,
         },
         |v| f32::from(v) / 100.,
@@ -2126,22 +2165,28 @@ fn file_hover_alpha(palette: &Palette, tint: HoverTint, percent: Option<u8>) -> 
 /// Background of a hovered file or folder in the file lists (not of a selected one, which keeps
 /// its selection).
 pub fn file_hover() -> Rgba {
-    let percent = FILE_HOVER_PERCENT.load(Ordering::Relaxed);
-    file_hover_color(
-        p(),
-        signal(),
-        file_hover_tint(),
-        (percent != 0).then_some(percent),
-    )
+    hover_color(p(), signal(), p().a_wash, FILE_HOVER.get())
 }
 
-fn file_hover_color(palette: &Palette, signal: Rgba, tint: HoverTint, percent: Option<u8>) -> Rgba {
-    let color = match tint {
+/// Background of a hovered place in the sidebar: a row, or its icon while the sidebar is
+/// collapsed (not of the current place, which keeps its mark).
+pub fn sidebar_hover() -> Rgba {
+    hover_color(p(), signal(), p().a_wash, SIDEBAR_HOVER.get())
+}
+
+/// Background of a hovered favorite's tile: as [`sidebar_hover`], but the theme's own is
+/// [`wash_strong`].
+pub fn sidebar_hover_tile() -> Rgba {
+    hover_color(p(), signal(), p().a_wash_strong, SIDEBAR_HOVER.get())
+}
+
+fn hover_color(palette: &Palette, signal: Rgba, theme_alpha: f32, look: HoverLook) -> Rgba {
+    let color = match look.tint {
         HoverTint::Theme => palette.ink,
         HoverTint::Accent => signal,
         HoverTint::Color(rgb) => hex(rgb),
     };
-    alpha(color, file_hover_alpha(palette, tint, percent))
+    alpha(color, hover_alpha(theme_alpha, look))
 }
 
 /// Least OKLab distance between two washes over the list for them to tell apart (about the
@@ -2156,6 +2201,35 @@ pub fn file_hover_visible() -> bool {
 /// Whether the hover can be told from a focused selection on the list.
 pub fn file_hover_apart_from_selection() -> bool {
     washes_apart(list_ground(), file_hover(), file_selection(true))
+}
+
+/// Whether the sidebar's hover shows on it (opaque, without the window's material).
+pub fn sidebar_hover_visible() -> bool {
+    washes_apart(sidebar_ground(), sidebar_hover(), clear())
+}
+
+/// Whether the sidebar's hover can be told from the current place's mark.
+pub fn sidebar_hover_apart_from_here() -> bool {
+    washes_apart(sidebar_ground(), sidebar_hover(), selection())
+}
+
+/// Whether secondary text reads on the sidebar's hover: at least [`HIDDEN_TEXT_CONTRAST`]. The
+/// strongest opacities can take it below.
+pub fn sidebar_hover_readable() -> bool {
+    text_reads_on(p(), sidebar_ground(), sidebar_hover())
+}
+
+fn text_reads_on(palette: &Palette, ground: Rgba, wash: Rgba) -> bool {
+    let bg = mix(ground, Rgba { a: 1., ..wash }, wash.a);
+    contrast(alpha(palette.ink, palette.a_muted), bg) >= HIDDEN_TEXT_CONTRAST
+}
+
+/// The sidebar made opaque, as its hover is judged on and shown in Settings.
+pub fn sidebar_ground() -> Rgba {
+    Rgba {
+        a: 1.,
+        ..frame_solid()
+    }
 }
 
 /// The file list made opaque, as the hover and selection are judged on.
@@ -3430,6 +3504,138 @@ mod tests {
                 file_selection_color(palette, accent, Some(25), false),
                 alpha(palette.ink, palette.a_wash_strong)
             );
+        }
+    }
+
+    /// The file list's hover with `tint` and `percent`.
+    fn file_hover_color(
+        palette: &Palette,
+        signal: Rgba,
+        tint: HoverTint,
+        percent: Option<u8>,
+    ) -> Rgba {
+        hover_color(palette, signal, palette.a_wash, HoverLook { tint, percent })
+    }
+
+    /// The sidebar's hover (fork: docs/fork/sidebar-hover-color.md): by default its rows and
+    /// tiles keep the theme's two washes, a chosen opacity or color is the same on both, and
+    /// names stay readable on the sidebar.
+    #[test]
+    fn sidebar_hover_defaults_to_the_washes_and_keeps_text_readable() {
+        for palette in [&LIGHT, &DARK, &GRAY, &PURE] {
+            for theme_alpha in [palette.a_wash, palette.a_wash_strong] {
+                let hover = |tint, percent| {
+                    hover_color(
+                        palette,
+                        palette.signal,
+                        theme_alpha,
+                        HoverLook { tint, percent },
+                    )
+                };
+                assert_eq!(
+                    hover(HoverTint::Theme, None),
+                    alpha(palette.ink, theme_alpha)
+                );
+                assert_eq!(
+                    hover(HoverTint::Accent, None),
+                    alpha(palette.signal, theme_alpha)
+                );
+                assert_eq!(
+                    hover(HoverTint::Color(0x0078d4), None),
+                    alpha(hex(0x0078d4), 0.08)
+                );
+                for (tint, color) in [
+                    (HoverTint::Theme, palette.ink),
+                    (HoverTint::Accent, palette.signal),
+                    (HoverTint::Color(0xffffff), hex(0xffffff)),
+                    (HoverTint::Color(0x000000), hex(0x000000)),
+                ] {
+                    for pct in [6, 8, 10, 12, 20, 25] {
+                        let wash = hover(tint, Some(pct));
+                        assert_eq!(wash, alpha(color, f32::from(pct) / 100.));
+                        let bg = mix(palette.ground, wash, wash.a);
+                        assert!(contrast(palette.ink, bg) >= 5.5, "{tint:?} {pct}");
+                        // Secondary text may get hard to read at 25% alone, and Settings says so.
+                        let reads = text_reads_on(palette, palette.ground, wash);
+                        assert!(reads || pct == 25, "{tint:?} {pct}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The sidebar's warning of hard to read text, as the spec's table has it: at 25%, for the
+    /// theme's own color on dark gray, and for white on black and dark gray.
+    #[test]
+    fn sidebar_hover_warns_of_text_hard_to_read() {
+        let reads = |palette: &Palette, tint, pct| {
+            let look = HoverLook {
+                tint,
+                percent: Some(pct),
+            };
+            let wash = hover_color(palette, palette.signal, palette.a_wash, look);
+            text_reads_on(palette, palette.ground, wash)
+        };
+        let white = HoverTint::Color(0xffffff);
+        for palette in [&LIGHT, &DARK, &PURE] {
+            assert!(reads(palette, HoverTint::Theme, 25));
+        }
+        assert!(reads(&GRAY, HoverTint::Theme, 20));
+        assert!(!reads(&GRAY, HoverTint::Theme, 25));
+        assert!(!reads(&GRAY, white, 25));
+        assert!(!reads(&DARK, white, 25));
+        assert!(reads(&PURE, white, 25));
+        for palette in [&LIGHT, &DARK, &GRAY, &PURE] {
+            assert!(reads(palette, HoverTint::Accent, 25));
+            for &(name, color) in &ACCENT_PRESETS {
+                assert!(reads(palette, HoverTint::Color(color), 25), "{name}");
+            }
+        }
+    }
+
+    /// The settings' warnings for the sidebar, as the spec's table has them: the theme's own color
+    /// gets close to the current place's mark, graphite does at the strongest opacities, and every
+    /// swatch shows.
+    #[test]
+    fn sidebar_hover_warnings_follow_the_table_in_the_spec() {
+        const GRAPHITE: HoverTint = HoverTint::Color(0x69797e);
+        for (palette, here, close, graphite) in [
+            (&LIGHT, 0.10, &[8, 10, 12][..], &[20][..]),
+            (&DARK, BLACK_SHADE.selection, &[10, 12], &[20, 25]),
+            (&GRAY, GRAY_SHADE.selection, &[12], &[]),
+            (&PURE, PURE_SHADE.selection, &[], &[25]),
+        ] {
+            let hover = |tint, percent| {
+                hover_color(
+                    palette,
+                    palette.signal,
+                    palette.a_wash,
+                    HoverLook { tint, percent },
+                )
+            };
+            let apart = |wash| washes_apart(palette.ground, wash, alpha(palette.ink, here));
+            let shows = |wash| washes_apart(palette.ground, wash, clear());
+            let swatches = ACCENT_PRESETS.iter().map(|&(_, c)| HoverTint::Color(c));
+            for pct in [
+                None,
+                Some(6),
+                Some(8),
+                Some(10),
+                Some(12),
+                Some(20),
+                Some(25),
+            ] {
+                let theme = hover(HoverTint::Theme, pct);
+                assert!(shows(theme), "{pct:?}");
+                let warns = pct.is_some_and(|p| close.contains(&p));
+                assert_eq!(apart(theme), !warns, "{pct:?}");
+                for tint in swatches.clone().chain([HoverTint::Accent]) {
+                    let wash = hover(tint, pct);
+                    assert!(shows(wash), "{tint:?} {pct:?}");
+                    let warns = tint == GRAPHITE && pct.is_some_and(|p| graphite.contains(&p));
+                    assert_eq!(apart(wash), !warns, "{tint:?} {pct:?}");
+                }
+            }
         }
     }
 

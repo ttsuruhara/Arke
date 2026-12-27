@@ -78,7 +78,41 @@ impl TryFrom<Option<u8>> for HoverOpacity {
     }
 }
 
-/// The file list's hover color: the theme's (`"default"`), the accent (`"accent"`) or a chosen
+/// The sidebar's hover opacity (fork: `docs/fork/sidebar-hover-color.md`): as [`HoverOpacity`],
+/// with stronger ones too.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Option<u8>")]
+pub(crate) struct SidebarHoverOpacity(Option<u8>);
+
+impl SidebarHoverOpacity {
+    pub(crate) const OPTIONS: [Self; 7] = [
+        Self(None),
+        Self(Some(6)),
+        Self(Some(8)),
+        Self(Some(10)),
+        Self(Some(12)),
+        Self(Some(20)),
+        Self(Some(25)),
+    ];
+
+    pub(crate) const fn percent(self) -> Option<u8> {
+        self.0
+    }
+}
+
+impl TryFrom<Option<u8>> for SidebarHoverOpacity {
+    type Error = &'static str;
+
+    fn try_from(value: Option<u8>) -> Result<Self, Self::Error> {
+        let choice = Self(value);
+        Self::OPTIONS
+            .contains(&choice)
+            .then_some(choice)
+            .ok_or("unknown sidebar hover opacity")
+    }
+}
+
+/// The hover color of the file list, or of the sidebar's places: the theme's (`"default"`), the accent (`"accent"`) or a chosen
 /// one (`"#rrggbb"`, the same in every theme). Any other text falls back to the theme's; another
 /// type does too, through the lenient settings reader.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -317,6 +351,38 @@ mod tests {
             assert_eq!(s.file_hover_color, HoverColor::Default, "{value}");
             assert_eq!(s.ui_scale, 120, "{value}");
         }
+    }
+
+    /// The sidebar's hover is saved under its own keys, apart from the file list's, and a value
+    /// that can't be read puts back that one alone.
+    #[test]
+    fn sidebar_hover_is_saved_apart_from_the_file_lists() {
+        let old = read(br#"{"file_hover_opacity":10,"file_hover_color":"accent"}"#);
+        assert_eq!(old.sidebar_hover_opacity.percent(), None);
+        assert_eq!(old.sidebar_hover_color, HoverColor::Default);
+
+        let s = read(br##"{"sidebar_hover_opacity":12,"sidebar_hover_color":"#FFCC66"}"##);
+        assert_eq!(s.sidebar_hover_opacity.percent(), Some(12));
+        assert_eq!(s.sidebar_hover_color, HoverColor::Color(0x00ff_cc66));
+        assert_eq!(s.file_hover_opacity.percent(), None);
+        assert_eq!(s.file_hover_color, HoverColor::Default);
+        let saved = serde_json::to_value(&s).unwrap();
+        assert_eq!(saved["sidebar_hover_opacity"], 12);
+        assert_eq!(saved["sidebar_hover_color"], "#ffcc66");
+
+        for pct in [6, 8, 10, 12, 20, 25] {
+            let s = read(format!(r#"{{"sidebar_hover_opacity":{pct}}}"#).as_bytes());
+            assert_eq!(s.sidebar_hover_opacity.percent(), Some(pct));
+        }
+        let s = read(br#"{"file_hover_opacity":20}"#);
+        assert_eq!(s.file_hover_opacity.percent(), None, "the sidebar's alone");
+
+        let s = read(br#"{"sidebar_hover_opacity":7,"sidebar_hover_color":"accent"}"#);
+        assert_eq!(s.sidebar_hover_opacity.percent(), None);
+        assert_eq!(s.sidebar_hover_color, HoverColor::Accent);
+        let s = read(br#"{"sidebar_hover_opacity":8,"sidebar_hover_color":"invalid"}"#);
+        assert_eq!(s.sidebar_hover_opacity.percent(), Some(8));
+        assert_eq!(s.sidebar_hover_color, HoverColor::Default);
     }
 
     /// Settings without the key (new ones, or from before it) keep the theme's color, and save it

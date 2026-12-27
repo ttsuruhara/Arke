@@ -236,7 +236,8 @@ settings! {
         tab_layout tab_strip_place new_tab last_tab density search_default theme dark_shade file_icons accent
         tint material copy_path_style start_location sort_by folders default_view nav_scope
         language drag_default update_channel_choice group_by
-        file_selection_opacity file_hover_opacity file_hover_color hidden_file_color
+        file_selection_opacity file_hover_opacity file_hover_color
+        sidebar_hover_opacity sidebar_hover_color hidden_file_color
         detail_header_background detail_header_foreground detail_column_dividers
         detail_column_divider_color search_box_background search_box_foreground
         tab_area_background remember_searches;

@@ -53,7 +53,7 @@ pub(super) fn file_hover_opacity(p: &Page<'_>, _: &mut Context<SettingsPanel>) -
         t!("settings.file_hover_opacity"),
         choice(
             "file-hover-opacity",
-            &HoverOpacity::OPTIONS.map(|v| (v, opacity_label(v, color))),
+            &HoverOpacity::OPTIONS.map(|v| (v, opacity_label(v.percent(), color))),
             p.s.file_hover_opacity,
             |s, v| s.file_hover_opacity = v,
             p.ui,
@@ -66,12 +66,12 @@ pub(super) fn file_hover_color(p: &Page<'_>, cx: &mut Context<SettingsPanel>) ->
 }
 
 /// The opacity in words: the percentage, or "Default" with what it stands for with `color` in the
-/// current theme ("Default (4.5%)").
-pub(super) fn opacity_label(value: HoverOpacity, color: HoverColor) -> Cow<'static, str> {
-    if let Some(percent) = value.percent() {
+/// current theme ("Default (4.5%)"). The sidebar's hover says it the same way.
+pub(super) fn opacity_label(percent: Option<u8>, color: HoverColor) -> Cow<'static, str> {
+    if let Some(percent) = percent {
         return Cow::Owned(format!("{percent}%"));
     }
-    let tenths = (theme::default_file_hover_alpha(color.tint()) * 1000.).round() / 10.;
+    let tenths = (theme::default_hover_alpha(color.tint()) * 1000.).round() / 10.;
     Cow::Owned(format!(
         "{} ({tenths}%)",
         t!("settings.header_color_default")
@@ -81,17 +81,33 @@ pub(super) fn opacity_label(value: HoverOpacity, color: HoverColor) -> Cow<'stat
 /// A row at rest, under the pointer and selected (with focus), on the list's background: Settings
 /// takes the pointer and the focus from the list, so the sample shows what it can't.
 fn sample() -> AnyElement {
-    let row = |text: Cow<'static, str>, bg: Option<gpui::Rgba>, selector: &'static str| {
-        div()
-            .debug_selector(move || selector.to_owned())
-            .rounded(theme::r_row())
-            .when_some(bg, gpui::Styled::bg)
-            .text_color(theme::text())
-            .px(theme::s_8())
-            .py(theme::s_2())
-            .truncate()
-            .child(text.into_owned())
-    };
+    sample_rows(
+        theme::surface(),
+        [
+            (
+                t!("settings.file_hover_sample_rest"),
+                None,
+                "file-hover-sample-rest",
+            ),
+            (
+                t!("settings.file_hover_sample_hovered"),
+                Some(theme::file_hover()),
+                "file-hover-sample",
+            ),
+            (
+                t!("settings.file_hover_sample_selected"),
+                Some(theme::file_selection(true)),
+                "file-hover-sample-selected",
+            ),
+        ],
+    )
+}
+
+/// Rows of a sample on `ground`: each its text, fill and test selector.
+pub(super) fn sample_rows(
+    ground: gpui::Rgba,
+    rows: [(Cow<'static, str>, Option<gpui::Rgba>, &'static str); 3],
+) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -100,22 +116,18 @@ fn sample() -> AnyElement {
         .rounded(theme::r_8())
         .border_1()
         .border_color(theme::line())
-        .bg(theme::surface())
+        .bg(ground)
         .text_size(theme::fs_14())
-        .child(row(
-            t!("settings.file_hover_sample_rest"),
-            None,
-            "file-hover-sample-rest",
-        ))
-        .child(row(
-            t!("settings.file_hover_sample_hovered"),
-            Some(theme::file_hover()),
-            "file-hover-sample",
-        ))
-        .child(row(
-            t!("settings.file_hover_sample_selected"),
-            Some(theme::file_selection(true)),
-            "file-hover-sample-selected",
-        ))
+        .children(rows.map(|(text, bg, selector)| {
+            div()
+                .debug_selector(move || selector.to_owned())
+                .rounded(theme::r_row())
+                .when_some(bg, gpui::Styled::bg)
+                .text_color(theme::text())
+                .px(theme::s_8())
+                .py(theme::s_2())
+                .truncate()
+                .child(text.into_owned())
+        }))
         .into_any_element()
 }

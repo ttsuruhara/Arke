@@ -182,12 +182,33 @@ const PEEK_EDGE: f32 = 6.;
 /// doesn't close it).
 pub(super) const PEEK_CLOSE: Duration = Duration::from_millis(200);
 
-/// One square button of the rail: an icon, its name on hover.
+/// One square button of the rail: an icon, its name on hover. A place's is a [`rail_place`].
 fn rail_button(
     id: impl Into<ElementId>,
     icon: AnyElement,
     label: &str,
     selected: bool,
+) -> gpui::Stateful<gpui::Div> {
+    rail_square(id, icon, label, selected, theme::wash())
+}
+
+/// The button of a place (Home, a folder, a favorite), with the hover chosen for the sidebar's
+/// places (fork: `docs/fork/sidebar-hover-color.md`).
+fn rail_place(
+    id: impl Into<ElementId>,
+    icon: AnyElement,
+    label: &str,
+    selected: bool,
+) -> gpui::Stateful<gpui::Div> {
+    rail_square(id, icon, label, selected, theme::sidebar_hover())
+}
+
+fn rail_square(
+    id: impl Into<ElementId>,
+    icon: AnyElement,
+    label: &str,
+    selected: bool,
+    hover: gpui::Rgba,
 ) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
@@ -206,7 +227,7 @@ fn rail_button(
         .rounded(theme::r_8())
         .cursor_pointer()
         .when(selected, |d| d.bg(theme::selection()))
-        .when(!selected, |d| d.hover(|s| s.bg(theme::wash())))
+        .when(!selected, |d| d.hover(|s| s.bg(hover)))
         .child(icon)
         .tooltip(crate::workspace::tooltip(label.to_owned()))
 }
@@ -1044,7 +1065,7 @@ impl Sidebar {
 
     /// Home: open (Ctrl: in a new tab behind); while it is shown it stays, closing no tab (#581).
     fn rail_home(&self, home_open: bool) -> AnyElement {
-        rail_button(
+        rail_place(
             "rail-home",
             icon(Icon::KfHome, home_open),
             &t!("home.title"),
@@ -1162,7 +1183,7 @@ impl Sidebar {
         )
         .key(format!("rail:{}", path.display()));
         let (open, background) = (path.clone(), path);
-        rail_button(id, icon_el, label, here)
+        rail_place(id, icon_el, label, here)
             .children(place.spring_bar(cx))
             .drop_target(place)
             .when(favorite, |d| {
@@ -1209,7 +1230,7 @@ impl Sidebar {
             DropPlace::folder(zip, Role::FavoriteZip, tab)
                 .key(format!("rail-zip:{}", path.display()))
         });
-        rail_button(
+        rail_place(
             ("rail-pin", ix),
             own.map_or_else(
                 || path_icon(&path, theme::icon()),

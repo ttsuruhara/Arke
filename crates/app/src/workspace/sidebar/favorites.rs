@@ -554,7 +554,7 @@ impl Sidebar {
             // Shown in the active tab: marked like the current folder in the tree above.
             .relative()
             .when(open, |d| d.bg(theme::selection()))
-            .when(!open, |d| d.hover(|s| s.bg(theme::wash())))
+            .when(!open, |d| d.hover(|s| s.bg(theme::sidebar_hover())))
             // Same width as a tree chevron, so the icon lines up with the folders above.
             .when(indent, |d| d.child(div().size(theme::s_20()).flex_none()))
             .child(

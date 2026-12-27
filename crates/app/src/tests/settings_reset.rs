@@ -11,7 +11,7 @@ use crate::settings::{Settings, SettingsStore, SortBy, ThemeMode};
 
 /// A window on `C:\r` with `change` made to the settings and Settings open, tall enough for the
 /// longest page.
-fn settings_with(
+pub(super) fn settings_with(
     cx: &mut TestAppContext,
     change: impl FnOnce(&mut Settings) + 'static,
 ) -> (Entity<Workspace>, &mut VisualTestContext) {
@@ -30,7 +30,7 @@ fn settings_with(
 }
 
 /// Clicks what is drawn as `selector`.
-fn click_at(cx: &mut VisualTestContext, selector: String) {
+pub(super) fn click_at(cx: &mut VisualTestContext, selector: String) {
     // Selectors are static strings; a few leaked ones in a test are harmless.
     let selector: &'static str = Box::leak(selector.into_boxed_str());
     click_drawn_with(cx, selector, gpui::Modifiers::none());
@@ -44,7 +44,7 @@ fn marked(cx: &mut VisualTestContext, key: &str) -> bool {
 }
 
 /// The name of row `title`'s "↺", as a screen reader reads it.
-fn reset_name(title: &str) -> String {
+pub(super) fn reset_name(title: &str) -> String {
     t!("settings.reset_row", name = t!(title)).into_owned()
 }
 

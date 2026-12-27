@@ -285,7 +285,7 @@ impl Sidebar {
             })
             .when(!here, |d| {
                 d.text_color(theme::text_muted())
-                    .hover(|s| s.bg(theme::wash_strong()).text_color(theme::text()))
+                    .hover(|s| s.bg(theme::sidebar_hover_tile()).text_color(theme::text()))
             })
             .child(
                 div()

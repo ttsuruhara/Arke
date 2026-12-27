@@ -31,7 +31,7 @@ mod read;
 
 pub(crate) use color_choice::{
     ColorChoice, DividerColor, HeaderColor, HiddenColor, HoverColor, HoverOpacity, OnByDefault,
-    SearchBoxColor, SelectionOpacity, TabAreaColor,
+    SearchBoxColor, SelectionOpacity, SidebarHoverOpacity, TabAreaColor,
 };
 
 pub(crate) use groups::FavoriteGroup;
@@ -1245,6 +1245,9 @@ pub(crate) struct Settings {
     /// The file list's hover: its opacity and color (fork: `docs/fork/file-hover-color.md`).
     pub(crate) file_hover_opacity: HoverOpacity,
     pub(crate) file_hover_color: HoverColor,
+    /// The same for the sidebar's places (fork: `docs/fork/sidebar-hover-color.md`).
+    pub(crate) sidebar_hover_opacity: SidebarHoverOpacity,
+    pub(crate) sidebar_hover_color: HoverColor,
     /// Name color of items with the Hidden attribute (fork).
     pub(crate) hidden_file_color: HiddenColor,
     /// The Details header's background and text color, and the lines between its columns
@@ -1604,6 +1607,8 @@ impl Default for Settings {
             file_selection_opacity: SelectionOpacity::default(),
             file_hover_opacity: HoverOpacity::default(),
             file_hover_color: HoverColor::Default,
+            sidebar_hover_opacity: SidebarHoverOpacity::default(),
+            sidebar_hover_color: HoverColor::Default,
             hidden_file_color: HiddenColor::Default,
             detail_header_background: HeaderColor::Default,
             detail_header_foreground: HeaderColor::Default,

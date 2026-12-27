@@ -49,10 +49,12 @@ pub(crate) enum Pick {
     TabArea,
     /// The file list's hover (`docs/fork/file-hover-color.md`), which may also be the accent.
     Hover,
+    /// The hover of the sidebar's places (`docs/fork/sidebar-hover-color.md`), as [`Self::Hover`].
+    SidebarHover,
 }
 
 impl Pick {
-    pub(super) const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 9] = [
         Self::Hidden,
         Self::HeaderBackground,
         Self::HeaderText,
@@ -61,6 +63,7 @@ impl Pick {
         Self::SearchText,
         Self::TabArea,
         Self::Hover,
+        Self::SidebarHover,
     ];
 
     /// Its place in [`Self::ALL`], which is that of its code box and radio group.
@@ -79,6 +82,7 @@ impl Pick {
             Self::SearchText => "search-text",
             Self::TabArea => "tab-area-background",
             Self::Hover => "file-hover-color",
+            Self::SidebarHover => "sidebar-hover-color",
         }
     }
 
@@ -93,6 +97,7 @@ impl Pick {
             Self::SearchText => "search-text-custom",
             Self::TabArea => "tab-area-background-custom",
             Self::Hover => "file-hover-color-custom",
+            Self::SidebarHover => "sidebar-hover-color-custom",
         }
     }
 
@@ -106,6 +111,7 @@ impl Pick {
             Self::SearchText => "search-text-hue",
             Self::TabArea => "tab-area-background-hue",
             Self::Hover => "file-hover-color-hue",
+            Self::SidebarHover => "sidebar-hover-color-hue",
         }
     }
 
@@ -119,6 +125,7 @@ impl Pick {
             Self::SearchText => "search-text-swatches",
             Self::TabArea => "tab-area-background-swatches",
             Self::Hover => "file-hover-color-swatches",
+            Self::SidebarHover => "sidebar-hover-color-swatches",
         }
     }
 
@@ -132,6 +139,7 @@ impl Pick {
             Self::SearchText => "search-text-invalid",
             Self::TabArea => "tab-area-background-invalid",
             Self::Hover => "file-hover-color-invalid",
+            Self::SidebarHover => "sidebar-hover-color-invalid",
         }
     }
 
@@ -146,6 +154,7 @@ impl Pick {
             Self::SearchText => t!("settings.search_text"),
             Self::TabArea => t!("settings.tab_area_background"),
             Self::Hover => t!("settings.file_hover_color"),
+            Self::SidebarHover => t!("settings.sidebar_hover_color"),
         }
     }
 
@@ -158,7 +167,8 @@ impl Pick {
             | Self::SearchBackground
             | Self::SearchText
             | Self::TabArea
-            | Self::Hover => {
+            | Self::Hover
+            | Self::SidebarHover => {
                 t!("settings.header_color_default")
             }
             Self::Divider => t!("settings.header_divider_auto"),
@@ -179,7 +189,7 @@ impl Pick {
             Self::SearchBackground => ink(theme::wash().a),
             // Nothing is drawn there: the card shows through.
             Self::TabArea => ink(0.),
-            Self::SearchText | Self::Hover => ink(theme::text().a),
+            Self::SearchText | Self::Hover | Self::SidebarHover => ink(theme::text().a),
         }
     }
 
@@ -194,12 +204,31 @@ impl Pick {
             Self::SearchText => s.search_box_foreground.color(),
             Self::TabArea => s.tab_area_background.color(),
             Self::Hover => s.file_hover_color.color(),
+            Self::SidebarHover => s.sidebar_hover_color.color(),
         }
     }
 
-    /// The accent is chosen in `s` (only the hover offers it).
+    /// The accent is one of its colors (the hovers' only).
+    const fn offers_accent(self) -> bool {
+        matches!(self, Self::Hover | Self::SidebarHover)
+    }
+
+    /// The accent is chosen in `s`.
     pub(super) fn accent_chosen(self, s: &Settings) -> bool {
-        matches!(self, Self::Hover) && s.file_hover_color == HoverColor::Accent
+        match self {
+            Self::Hover => s.file_hover_color == HoverColor::Accent,
+            Self::SidebarHover => s.sidebar_hover_color == HoverColor::Accent,
+            _ => false,
+        }
+    }
+
+    /// Chooses the accent, where it is offered.
+    fn put_accent(self, s: &mut Settings) {
+        match self {
+            Self::Hover => s.file_hover_color = HoverColor::Accent,
+            Self::SidebarHover => s.sidebar_hover_color = HoverColor::Accent,
+            _ => {}
+        }
     }
 
     fn put(self, s: &mut Settings, color: Option<u32>) {
@@ -213,6 +242,9 @@ impl Pick {
             Self::TabArea => s.tab_area_background = ColorChoice::of(color),
             Self::Hover => {
                 s.file_hover_color = color.map_or(HoverColor::Default, HoverColor::Color);
+            }
+            Self::SidebarHover => {
+                s.sidebar_hover_color = color.map_or(HoverColor::Default, HoverColor::Color);
             }
         }
     }
@@ -290,7 +322,7 @@ pub(super) fn picker(pick: Pick, p: &Page<'_>, cx: &mut Context<SettingsPanel>) 
         .into_any_element()
 }
 
-/// One swatch: the theme's own color, the accent (the hover's only) or a preset.
+/// One swatch: the theme's own color, the accent (the hovers' only) or a preset.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tile {
     Theme,
@@ -313,7 +345,7 @@ fn swatches(
         Tile::Theme,
         which.default_fill().into(),
     )];
-    if matches!(which, Pick::Hover) {
+    if which.offers_accent() {
         options.push((
             t!("settings.accent").into_owned(),
             Tile::Accent,
@@ -344,7 +376,7 @@ fn swatches(
             let picked = pick(
                 move |s| match tile {
                     Tile::Theme => which.put(s, None),
-                    Tile::Accent => s.file_hover_color = HoverColor::Accent,
+                    Tile::Accent => which.put_accent(s),
                     Tile::Preset(color) => which.put(s, Some(color)),
                 },
                 held,

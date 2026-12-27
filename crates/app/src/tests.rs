@@ -192,6 +192,7 @@ mod rename_then_open;
 mod search;
 mod settings_page;
 mod sidebar_home;
+mod sidebar_hover;
 mod source_checks;
 mod startup;
 mod tabs_and_panes;

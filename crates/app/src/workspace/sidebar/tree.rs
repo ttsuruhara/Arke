@@ -574,7 +574,7 @@ impl Sidebar {
                     d.when(!glide.moving(), |d| d.bg(theme::selection()))
                         .child(glide.mark(row_look()))
                 })
-                .when(!here, |d| d.hover(|s| s.bg(theme::wash())))
+                .when(!here, |d| d.hover(|s| s.bg(theme::sidebar_hover())))
                 .child(Self::tree_chevron(
                     Rc::clone(&shared),
                     depth,
@@ -796,7 +796,7 @@ impl Sidebar {
             .pr(theme::s_8())
             .rounded(theme::r_8())
             .cursor_pointer()
-            .hover(|s| s.bg(theme::wash()))
+            .hover(|s| s.bg(theme::sidebar_hover()))
             .child(div().size(theme::s_20()).flex_none())
             .child(own.map_or_else(
                 || path_icon(path, theme::icon()),

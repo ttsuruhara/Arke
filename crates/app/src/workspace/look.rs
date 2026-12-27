@@ -65,9 +65,14 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     theme::set_accent(accent);
     theme::set_file_selection_opacity(look.file_selection_opacity.percent());
     // The file list's hover (fork).
-    theme::set_file_hover(theme::FileHover {
+    theme::set_file_hover(theme::HoverLook {
         tint: look.file_hover_color.tint(),
         percent: look.file_hover_opacity.percent(),
+    });
+    // The sidebar's places, on their own (fork).
+    theme::set_sidebar_hover(theme::HoverLook {
+        tint: look.sidebar_hover_color.tint(),
+        percent: look.sidebar_hover_opacity.percent(),
     });
     // Hidden items' names: the same color in every theme (fork).
     theme::set_hidden_text(look.hidden_file_color.color());
