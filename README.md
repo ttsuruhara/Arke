@@ -65,6 +65,7 @@ Arke の名前を使えるとしているためです。
 
 | 日付 | 変更 |
 |---|---|
+| 2026-12-27 | [tools/deploy-personal.ps1](tools/deploy-personal.ps1) で普段使いの Arke を入れ替えたとき、ウィンドウを開かずに常駐だけしていたなら、常駐だけの状態で起動し直すようにした。これまではウィンドウが開いていた |
 | 2026-12-26 | 個人ビルドの公開をやめた。本家 0.15.0 の [TRADEMARK.md](TRADEMARK.md) が、改変版のビルドを公開するなら別の名前とロゴを付けるよう求めているため。リリース用のワークフロー `personal-build.yml`、説明文を作る `tools/personal-release-notes.ps1`、説明文の `docs/fork/release-notes.md` を外し、[tools/deploy-personal.ps1](tools/deploy-personal.ps1) は手元の Arke の入れ替えだけを行うようにした(`-SkipRelease` と `-CiTimeoutMinutes` は無くなった) |
 | 2026-12-23 | (2026-12-26 にリリースの起動を外した)普段使いの Arke を入れ替える [tools/deploy-personal.ps1](tools/deploy-personal.ps1) を追加した。プッシュ済みの main をビルドして手元の Arke を入れ替え、CI が成功したら同じコミットの個人ビルドのリリースも起動する。`-SkipRelease` で入れ替えだけにできる |
 | 2026-12-23 | (2026-12-26 に外した)個人ビルドのリリースに、`docs/fork/release-notes.md` の日本語の説明文が自動で載るようにした。この表に新しい行が無いときや、本家を取り込んだあとに説明文を書き直していないときは、ビルドの前に止まる。リリースを作らずに説明文だけ確かめることもできる |

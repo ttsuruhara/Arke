@@ -7,7 +7,7 @@
     1. main にいて、未コミットの変更もプッシュ漏れも無いことを確かめる
     2. リリースビルドを作り、HEAD のコミットが入っていることを確かめる
     3. 今の exe を target/arke-before-<コミット>.exe に控え、動いている Arke を終了して入れ替え、
-       動いていたなら起動し直す
+       動いていたなら起動し直す(ウィンドウが無く常駐だけだったなら、常駐だけに戻す)
 
     途中で止まったら、原因を直してもう一度実行する。同じコミットで入れ替えが
     済んでいれば飛ばす。
@@ -34,6 +34,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 $QuitTimeoutSeconds = 30
+$StartTimeoutSeconds = 20
 
 function Invoke-Tool([string]$Name) {
     # 失敗したら止める外部コマンドの呼び出し。出力は呼び出し元へ返す
@@ -103,6 +104,39 @@ function Stop-Arke([string]$Exe) {
     }
 }
 
+function Test-WindowOpen([string]$Exe) {
+    # トレイに常駐しているだけなら、どのプロセスにもウィンドウが無い
+    [bool](Get-RunningArke $Exe | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
+}
+
+function Start-Arke([string]$Exe, [bool]$Background) {
+    # explorer 経由なら、このスクリプトを動かしたアプリが終わっても巻き込まれない
+    if (-not $Background) {
+        Start-Process explorer.exe -ArgumentList "`"$Exe`""
+        return
+    }
+    # explorer へは引数を渡せないので、引数の入ったショートカットを開かせる
+    $link = Join-Path (Get-Location) 'target/arke-start-background.lnk'
+    try {
+        $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+        $shortcut.TargetPath = $Exe
+        $shortcut.Arguments = '--background'
+        $shortcut.Save()
+        Start-Process explorer.exe -ArgumentList "`"$($shortcut.FullName)`""
+        $deadline = (Get-Date).AddSeconds($StartTimeoutSeconds)
+        while (-not (Get-RunningArke $Exe)) {
+            if ((Get-Date) -ge $deadline) {
+                Write-Warning "Arke が $StartTimeoutSeconds 秒たっても起動しません。手で起動してください: $Exe"
+                return
+            }
+            Start-Sleep -Milliseconds 300
+        }
+    }
+    finally {
+        Remove-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Update-LiveExe([string]$Built, [string]$Live, [string]$Short) {
     if (Test-SameFile $Built $Live) {
         Write-Step '普段使いはもうこのビルドです'
@@ -117,6 +151,7 @@ function Update-LiveExe([string]$Built, [string]$Live, [string]$Short) {
     Copy-Verified $Built $staged
 
     $wasRunning = [bool](Get-RunningArke $Live)
+    $hadWindow = Test-WindowOpen $Live
     try {
         if ($wasRunning) {
             Write-Step 'Arke を終了しています'
@@ -127,10 +162,9 @@ function Update-LiveExe([string]$Built, [string]$Live, [string]$Short) {
     }
     finally {
         Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
-        # 入れ替えに失敗しても、動いていた Arke は戻す。explorer 経由なら、このスクリプトを
-        # 動かしたアプリが終わっても巻き込まれない
+        # 入れ替えに失敗しても、動いていた Arke は戻す
         if ($wasRunning -and -not (Get-RunningArke $Live)) {
-            Start-Process explorer.exe -ArgumentList "`"$Live`""
+            Start-Arke $Live (-not $hadWindow)
         }
     }
 }
