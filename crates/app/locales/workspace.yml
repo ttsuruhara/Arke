@@ -1867,6 +1867,24 @@ sidebar.close_all_tabs:
   uk: Закрити всі вкладки
   sk: Zavrieť všetky karty
   cs: Zavřít všechny karty
+sidebar.close_tabs_but_current:
+  en: Close all tabs except the current one
+  zh-TW: 關閉目前分頁以外的所有分頁
+  zh-CN: 关闭当前标签页以外的所有标签页
+  de: Alle Registerkarten außer der aktuellen schließen
+  es: Cerrar todas las pestañas excepto la actual
+  pt-BR: Fechar todas as guias, exceto a atual
+  ja: 現在のタブ以外をすべて閉じる
+  ru: "Закрыть все вкладки, кроме текущей"
+  fr: "Fermer tous les onglets sauf l'onglet actuel"
+  ko: "현재 탭을 제외한 모든 탭 닫기"
+  th: "ปิดแท็บทั้งหมดยกเว้นแท็บปัจจุบัน"
+  vi: Đóng tất cả các thẻ trừ thẻ hiện tại
+  it: Chiudi tutte le schede tranne quella attuale
+  pl: Zamknij wszystkie karty oprócz bieżącej
+  uk: Закрити всі вкладки, крім поточної
+  sk: Zavrieť všetky karty okrem aktuálnej
+  cs: Zavřít všechny karty kromě aktuální
 workspaces.unsaved:
   en: "Unsaved tabs"
   zh-TW: "未儲存的分頁"

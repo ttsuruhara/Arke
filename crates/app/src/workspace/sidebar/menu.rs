@@ -209,6 +209,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         | A::FavoritesAsList(false)
         | A::CloseOtherTabs(_)
         | A::CloseAllTabs
+        | A::CloseAllButActive
         | A::CloseTabsAfter(_)
         | A::CloseDuplicateTabs
         | A::OpenWorkspace { .. }
@@ -281,7 +282,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::DuplicateTab(_) => "dup_tab",
         A::CloseTab(_) => "close_tab",
         A::CloseOtherTabs(_) => "close_others",
-        A::CloseAllTabs => "close_all",
+        A::CloseAllTabs | A::CloseAllButActive => "close_all",
         A::CloseTabsAfter(_) => "close_right",
         A::CloseDuplicateTabs => "close_dups",
         A::RenameTab(_) => "rename_tab",
@@ -430,6 +431,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::CloseTabsAfter(_)
         | A::CloseDuplicateTabs
         | A::CloseAllTabs
+        | A::CloseAllButActive
         | A::ReopenClosedTab => 5,
         A::TabToOtherSide(_)
         | A::TabBesideCurrent(_)
@@ -1795,10 +1797,21 @@ impl Workspace {
 
     // --- Tabs ---
 
-    /// The Tabs heading's menu in the sidebar: saving the tabs as a workspace and the saved ones
-    /// to open, then where the heading goes and the sidebar's own rows.
+    /// The Tabs heading's menu in the sidebar: closing the tabs but the one in front (fork),
+    /// saving them as a workspace and the saved ones to open, then where the heading goes and the
+    /// sidebar's own rows.
     pub(super) fn tabs_heading_menu(&self, cx: &App) -> Vec<SidebarRow> {
-        let mut items = self.workspace_menu_rows(cx);
+        let mut items = Vec::new();
+        // Pinned tabs are spared, as by a tab's own closing rows: offered only when it would
+        // close something.
+        let closes = |(ix, tab): (usize, &Tab)| ix != self.active && !tab.pinned;
+        if self.tabs.iter().enumerate().any(closes) {
+            items.push(row(
+                t!("sidebar.close_tabs_but_current"),
+                SidebarAction::CloseAllButActive,
+            ));
+        }
+        items.extend(self.workspace_menu_rows(cx));
         items.extend(super::sections::item_menu(crate::layout::Item::Tabs, cx));
         items
     }

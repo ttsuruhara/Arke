@@ -421,6 +421,8 @@ mod access_tests {
             "pin_tab rename_tab dup_tab fav_remove close_tab close_others close_right \
          close_dups close_all reopen_tab tab_beside tab_copy_side save_ws",
         ),
+        // The Tabs heading's in the sidebar.
+        ("side_tabs_heading", "close_all save_ws"),
         (
             "side_window",
             "reopen_tab win_min win_max win_restore win_close settings",
@@ -458,6 +460,7 @@ mod access_tests {
          forget=sidebar.forget_share secure=sidebar.require_secure pin_tab=sidebar.pin_tab \
          dup_tab=sidebar.duplicate_tab close_tab=sidebar.close_tab \
          close_others=sidebar.close_other_tabs close_all=sidebar.close_all_tabs \
+         close_all=sidebar.close_tabs_but_current \
          close_right=sidebar.close_tabs_right close_dups=sidebar.close_duplicate_tabs \
          rename_tab=menu.rename \
          reopen_tab=sidebar.reopen_closed_tab unsplit=sidebar.unsplit \

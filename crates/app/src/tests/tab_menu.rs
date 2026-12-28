@@ -129,6 +129,87 @@ fn closing_to_the_right_spares_pinned_tabs(cx: &mut TestAppContext) {
     assert_eq!(shown(&ws, cx).len(), 3, "a closed tab comes back");
 }
 
+/// The Tabs heading's menu rows, read and closed again.
+fn heading_menu(cx: &mut VisualTestContext) -> Vec<String> {
+    side_menus::right_click(cx, "tabs-header");
+    let labels = side_menus::labels(cx).expect("the heading's menu opens");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    labels
+}
+
+/// Chooses "Close all tabs except the current one" in the Tabs heading's menu.
+fn close_all_but_current(cx: &mut VisualTestContext) {
+    side_menus::right_click(cx, "tabs-header");
+    side_menus::pick(cx, &t!("sidebar.close_tabs_but_current"));
+    settle(cx);
+}
+
+/// The Tabs heading's menu closes every tab but the one in front (fork). Each comes back with
+/// Ctrl+Shift+T, in its place. With one tab there is nothing to close, and no such row.
+#[gpui::test]
+fn the_tabs_heading_closes_all_but_the_tab_in_front(cx: &mut TestAppContext) {
+    let dirs = [r"C:\a", r"C:\b", r"C:\c", r"C:\d"];
+    let (ws, cx) = window(cx, &dirs);
+    layout(cx, TabLayout::Vertical);
+    ws.update_in(cx, |ws, window, cx| ws.activate(1, window, cx));
+    settle(cx);
+    let close = t!("sidebar.close_tabs_but_current").into_owned();
+    assert_eq!(heading_menu(cx)[0], close);
+
+    close_all_but_current(cx);
+    assert_eq!(shown(&ws, cx), [r"C:\b"]);
+    assert_eq!(ws.update(cx, |ws, _| ws.active), 0);
+    assert!(!heading_menu(cx).contains(&close), "one tab left");
+
+    for _ in 0..3 {
+        cx.simulate_keystrokes("ctrl-shift-t");
+        cx.run_until_parked();
+    }
+    assert_eq!(shown(&ws, cx), dirs, "all back where they were");
+}
+
+/// It spares the pinned tabs, as a tab's own closing rows do, and with only those beside the tab
+/// in front it isn't offered. It works with the tabs folded to the heading too.
+#[gpui::test]
+fn closing_from_the_tabs_heading_spares_pinned_tabs(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx, &[r"C:\a", r"C:\b", r"C:\c", r"C:\d"]);
+    layout(cx, TabLayout::Vertical);
+    // c goes first: c, a, b, d, with d in front.
+    pin(&ws, cx, 2);
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.tabs_folded = true, cx));
+    });
+    settle(cx);
+
+    close_all_but_current(cx);
+    assert_eq!(shown(&ws, cx), [r"C:\c", r"C:\d"]);
+    assert_eq!(ws.update(cx, |ws, cx| pinned_tabs(ws, cx)), [true, false]);
+    assert_eq!(ws.update(cx, |ws, _| ws.active), 1, "d is still in front");
+    let close = t!("sidebar.close_tabs_but_current").into_owned();
+    assert!(!heading_menu(cx).contains(&close), "only a pinned one left");
+}
+
+/// A split tab in front stays split: both of its folders are the tab.
+#[gpui::test]
+fn closing_from_the_tabs_heading_keeps_a_split_tab_whole(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx, &[r"C:\a", r"C:\b", r"C:\c"]);
+    layout(cx, TabLayout::Vertical);
+    super::tabs::split_to(&ws, cx, r"C:\a");
+    settle(cx);
+
+    close_all_but_current(cx);
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.tab_views().count(), 1);
+        let panes: Vec<_> = ws
+            .pane_views()
+            .iter()
+            .map(|v| v.read(cx).display_path().map(Path::to_path_buf))
+            .collect();
+        assert_eq!(panes, [Some(p(r"C:\c")), Some(p(r"C:\a"))]);
+    });
+}
+
 /// "Close duplicate tabs" closes the tabs on a folder an earlier tab shows, whatever the spelling
 /// of its path, keeping the first of each (#440). It is only offered where it would close one.
 #[gpui::test]
