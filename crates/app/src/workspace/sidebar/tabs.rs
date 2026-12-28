@@ -607,13 +607,22 @@ impl Sidebar {
             .bottom_0()
             .h(gap)
             .cursor_pointer();
-        div()
+        let tab = div()
             .relative()
             .group(group)
             .pb(gap)
             .mb(-gap)
             .child(tab)
-            .child(self.tab_presses(ix, space))
+            .child(self.tab_presses(ix, space));
+        // As tall as the tab alone, the space sticking out of it (fork). The list dims a row it
+        // cuts off by putting it in a box of its own (`layout.rs`): with the space counted in one
+        // of the two only, a list ending right under a tab dimmed it in every other frame, and the
+        // sidebar never came to rest.
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .child(tab)
             .into_any_element()
     }
 
