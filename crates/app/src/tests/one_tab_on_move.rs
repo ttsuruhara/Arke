@@ -6,7 +6,8 @@
 //! (`docs/fork/one-tab-on-move.md`): off, a move goes on in the tab as before; on, the tab already
 //! on the folder comes forward and the one left keeps its folder.
 
-use super::sidebar_tree::{change, fs, refresh, row, settle, window_at};
+use super::kit::{change, draw_until as settle, refresh};
+use super::sidebar_tree::{fs, row, window_at};
 use super::*;
 use crate::explorer::{FocusPathBar, GoBack, GoUp};
 

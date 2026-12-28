@@ -7,7 +7,6 @@
 //! sample is on the sidebar's background, with the current place's mark for the selection.
 
 use gpui::{AnyElement, Context, div, prelude::*};
-use rust_i18n::t;
 
 use super::color_pick::Pick;
 use super::file_hover::{opacity_label, sample_rows};

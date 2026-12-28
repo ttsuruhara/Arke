@@ -7,7 +7,7 @@
 
 use gpui::{Bounds, Modifiers, Pixels, px, size};
 
-use super::sidebar_tree::{change, refresh};
+use super::kit::{change, refresh};
 use super::tabs::save_workspace;
 use super::*;
 use crate::settings::{Settings, SettingsStore};

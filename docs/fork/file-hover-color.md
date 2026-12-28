@@ -146,6 +146,9 @@
   [photos.rs](../../crates/app/src/explorer/view/photos.rs) の写真タイル、
   [columns.rs](../../crates/app/src/explorer/columns.rs) の親の列のフォルダー行とドライブ行。
   写真表示の日付ジャンプやボタンなど、同じファイル内のほかの `wash()` はそのまま。
+- 本家 0.15.2 の取り込み(2026-12-28)から、行とタイルの背景はごみ箱と共通の部品が描く。色は
+  [shells.rs](../../crates/app/src/explorer/view/shells.rs) の `ItemColors` で渡し、ファイル一覧は
+  設定の色(`of_files`)、ごみ箱はテーマの色(`of_theme`)を使う。
 - 設定画面の色選びは `color_pick.rs` の `Pick` に `Hover` を足す。今の色選びは値を `Option<u32>`
   (既定か RGB)で扱うため、「アクセント カラー」の見本を加えるには、値を3状態に広げる。
   ほかの5つの色選びの動作は変えない。

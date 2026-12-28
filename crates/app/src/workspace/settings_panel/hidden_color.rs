@@ -9,7 +9,6 @@
 use std::borrow::Cow;
 
 use gpui::{AnyElement, Context, div, prelude::*, svg};
-use rust_i18n::t;
 
 use super::color_pick::{Pick, label, picker};
 use super::rows::row_over;

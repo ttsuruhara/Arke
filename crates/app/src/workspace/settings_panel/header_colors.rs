@@ -10,7 +10,6 @@
 use std::borrow::Cow;
 
 use gpui::{AnyElement, Context, div, prelude::*, px, svg};
-use rust_i18n::t;
 
 use super::color_pick::{Pick, chosen_label, picker};
 use super::hidden_color::warning;

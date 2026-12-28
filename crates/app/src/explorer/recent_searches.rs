@@ -14,7 +14,6 @@ use std::path::{Path, PathBuf};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Focusable, Pixels, SharedString, Window, div, prelude::*,
 };
-use rust_i18n::t;
 
 use super::scope::{PanelItem, Scope};
 use super::top_bar::text_width;

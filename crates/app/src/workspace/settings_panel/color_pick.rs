@@ -13,7 +13,6 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 use gpui::{AnyElement, ClickEvent, Context, Entity, Focusable as _, Window, div, prelude::*};
-use rust_i18n::t;
 
 use super::appearance::{accent_name, held};
 use super::rows::set;

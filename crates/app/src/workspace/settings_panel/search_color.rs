@@ -7,7 +7,6 @@
 //! under it (as the Details header's, `header_colors.rs`), so each is reset and found on its own.
 
 use gpui::{AnyElement, Context, div, prelude::*, svg};
-use rust_i18n::t;
 
 use super::color_pick::Pick;
 use super::header_colors::sub_row_over;

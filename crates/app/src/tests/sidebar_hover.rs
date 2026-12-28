@@ -7,8 +7,9 @@
 
 use gpui::{Modifiers, Rgba};
 
+use super::kit::{change, draw_until as settle, refresh};
 use super::settings_reset::{click_at, reset_name, settings_with};
-use super::sidebar_tree::{change, fs, refresh, settle, window_at};
+use super::sidebar_tree::{fs, window_at};
 use super::*;
 use crate::settings::{HoverColor, Settings, SettingsStore};
 use crate::theme;

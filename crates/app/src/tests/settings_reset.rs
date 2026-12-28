@@ -6,8 +6,9 @@
 //! time ("↺", its menu), by page or all at once, with a confirmation and "Undo"
 //! (`workspace/settings_panel/reset.rs`).
 
+use super::kit::press;
 use super::*;
-use crate::settings::{Settings, SettingsStore, SortBy, ThemeMode};
+use crate::settings::{Settings, SettingsStore, ThemeMode};
 
 /// A window on `C:\r` with `change` made to the settings and Settings open, tall enough for the
 /// longest page.
@@ -54,12 +55,6 @@ fn focused(cx: &mut VisualTestContext) -> (String, String) {
     let screen = screen::Screen::read(cx);
     let node = screen.focused().expect("something has the keyboard");
     (node.role().to_owned(), node.label().to_owned())
-}
-
-/// Presses and releases `key`: a control is pressed on the release of Space or Enter.
-fn press(cx: &mut VisualTestContext, key: &'static str) {
-    cx.simulate_keystrokes(key);
-    super::dialog_keys::release(cx, key);
 }
 
 /// The open confirmation's title, if one is shown.
@@ -235,7 +230,7 @@ fn reset_all_asks_keeps_the_users_lists_and_can_be_undone(cx: &mut TestAppContex
     let kept = favorites.clone();
     let (_ws, cx) = settings_with(cx, move |s| {
         s.show_hidden = true;
-        s.sort_by = SortBy::Size;
+        s.sort_by = SortColumn::Size;
         s.theme = ThemeMode::Dark;
         s.file_selection_opacity = Some(25).try_into().unwrap();
         s.favorites = kept;
@@ -277,7 +272,7 @@ fn reset_all_asks_keeps_the_users_lists_and_can_be_undone(cx: &mut TestAppContex
     assert_eq!(s.file_selection_opacity.percent(), Some(25));
     assert_eq!(
         (s.show_hidden, s.sort_by, s.theme),
-        (true, SortBy::Size, ThemeMode::Dark),
+        (true, SortColumn::Size, ThemeMode::Dark),
         "Undo brings them back"
     );
     assert_eq!(s.favorites, favorites);
@@ -289,7 +284,7 @@ fn reset_all_asks_keeps_the_users_lists_and_can_be_undone(cx: &mut TestAppContex
 fn reset_this_page_resets_only_its_settings(cx: &mut TestAppContext) {
     let (_ws, cx) = settings_with(cx, |s| {
         s.show_hidden = true;
-        s.sort_by = SortBy::Size;
+        s.sort_by = SortColumn::Size;
         s.theme = ThemeMode::Dark;
     });
     assert!(

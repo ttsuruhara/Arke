@@ -76,7 +76,9 @@
 - [cells.rs](../../crates/app/src/explorer/view/cells.rs) の `row_wash`(詳細表示・列表示・類似の結果)、
   [list.rs](../../crates/app/src/explorer/view/list.rs)(アイコン表示)、
   [photos.rs](../../crates/app/src/explorer/view/photos.rs)(写真表示)の選択背景と設定の見本で、
-  この関数を使う。
+  この関数を使う。本家 0.15.2 の取り込み(2026-12-28)から、行とアイコンの背景はごみ箱と共通の部品が
+  描くため、色は [shells.rs](../../crates/app/src/explorer/view/shells.rs) の `ItemColors` で渡し、
+  ごみ箱には従来の `list_selection()` を使う。
 - 設定画面の並び順は番号(`u16`)で決まり、アクセント カラー(30)と隠しファイルの文字色(31)の間に
   空きがない。新しい項目を 31 に置き、[registry.rs](../../crates/app/src/workspace/settings_panel/registry.rs) の
   隠しファイルの文字色から「テーマと色」グループの 40 までを1つずつ繰り下げる(31〜40 → 32〜41)。

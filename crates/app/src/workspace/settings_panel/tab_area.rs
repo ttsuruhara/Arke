@@ -7,7 +7,6 @@
 //! use are faint on it. No sample: the window's own tabs show it as it is picked.
 
 use gpui::{AnyElement, Context, div, prelude::*};
-use rust_i18n::t;
 
 use super::color_pick::{Pick, label, picker};
 use super::hidden_color::warning;

@@ -9,7 +9,8 @@
 
 use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
 
-use super::sidebar_tree::{change, expanded, fs, refresh, row, settle, window_at};
+use super::kit::{change, draw_until as settle, refresh};
+use super::sidebar_tree::{expanded, fs, row, window_at};
 use super::*;
 use crate::settings::SettingsStore;
 

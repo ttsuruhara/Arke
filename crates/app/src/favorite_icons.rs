@@ -10,7 +10,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use rust_i18n::t;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::assets::Icon;
