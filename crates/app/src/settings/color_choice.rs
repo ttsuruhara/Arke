@@ -265,7 +265,8 @@ mod tests {
         DividerColor, HeaderColor, HiddenColor, HoverColor, OnByDefault, SearchBoxColor,
         TabAreaColor,
     };
-    use crate::settings::{Settings, parse_settings};
+    use crate::settings::Settings;
+    use crate::settings::file::parse_settings;
 
     fn read(json: &[u8]) -> Settings {
         parse_settings(json, Path::new("settings.json")).unwrap()
