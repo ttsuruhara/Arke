@@ -169,7 +169,8 @@ pub(crate) const RENAME_MAX_LINES: usize = 10;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::explorer) enum RenamePlace {
     /// A Details or column row: one line, pulled left by its inset, so the text stays exactly
-    /// where the name was drawn instead of jumping right when renaming starts.
+    /// where the name was drawn instead of jumping right when renaming starts. Only as wide as
+    /// what shows of the name's column ([`InView`]).
     Row,
     /// Under an icon, or over a photo on the photo wall: as wide as the tile, the name wrapped onto
     /// as many centered rows as it takes, the box growing down over the items below as File
@@ -208,7 +209,8 @@ pub(in crate::explorer) fn name_cell(
                 .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                 .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
                 .map(|d| match place {
-                    RenamePlace::Row => d.relative().flex_1().ml(-rename_inset()).h(box_h),
+                    // Its size and place come from [`InView`].
+                    RenamePlace::Row => d.relative(),
 
                     // Over the items below: the pointer reaches none of them through it, and the
                     // text is the tile label's size, so the name breaks where the label did.
@@ -247,7 +249,13 @@ pub(in crate::explorer) fn name_cell(
                 })
                 .children(problem.map(rename_balloon));
             match place {
-                RenamePlace::Row => rename_box.into_any_element(),
+                RenamePlace::Row => div()
+                    .flex_1()
+                    .min_w_0()
+                    .ml(-rename_inset())
+                    .h(box_h)
+                    .child(InView::new(rename_box))
+                    .into_any_element(),
                 // The tile's layout keeps the one line's height; the box over it grows down.
                 RenamePlace::Tile => div()
                     .relative()
@@ -381,6 +389,93 @@ impl gpui::Element for OverItems {
         _window: &mut Window,
         _cx: &mut App,
     ) {
+    }
+}
+
+/// Its child over the part of this element's place that isn't clipped away sideways (fork). The
+/// Name column can be wider than the pane, and a rename box as wide would run past the pane's edge
+/// with the caret in it: the input only scrolls its text within its own width.
+struct InView {
+    child: Option<Div>,
+}
+
+impl InView {
+    fn new(child: Div) -> Self {
+        Self { child: Some(child) }
+    }
+
+    /// The part of `place` between the left and right edges of `clip`; all of it when none shows.
+    fn part(place: gpui::Bounds<Pixels>, clip: gpui::Bounds<Pixels>) -> gpui::Bounds<Pixels> {
+        let left = place.left().max(clip.left());
+        let right = place.right().min(clip.right());
+        if right <= left {
+            return place;
+        }
+        gpui::Bounds::from_corners(
+            gpui::point(left, place.top()),
+            gpui::point(right, place.bottom()),
+        )
+    }
+}
+
+impl gpui::Element for InView {
+    type RequestLayoutState = ();
+    type PrepaintState = Option<AnyElement>;
+
+    fn id(&self) -> Option<gpui::ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&gpui::GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (gpui::LayoutId, Self::RequestLayoutState) {
+        let mut style = gpui::Style::default();
+        style.size.width = gpui::relative(1.).into();
+        style.size.height = gpui::relative(1.).into();
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&gpui::GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        bounds: gpui::Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let shown = Self::part(bounds, window.content_mask().bounds);
+        let child = self.child.take()?;
+        let mut child = child
+            .w(shown.size.width)
+            .h(shown.size.height)
+            .into_any_element();
+        child.layout_as_root(shown.size.map(gpui::AvailableSpace::Definite), window, cx);
+        child.prepaint_at(shown.origin, window, cx);
+        Some(child)
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&gpui::GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        _bounds: gpui::Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        child: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if let Some(child) = child {
+            child.paint(window, cx);
+        }
     }
 }
 

@@ -116,6 +116,24 @@ pub(super) fn columns(room: Pixels, name: Option<Pixels>, others: &[Pixels]) -> 
     }
 }
 
+/// The sideways scroll offset (zero or less) that leaves `room` of `part` showing in a list `view`
+/// wide, or all of a `part` narrower than that: `at` while it already does, otherwise the one
+/// nearest the start of the list (fork).
+pub(super) fn scroll_to_show(
+    at: Pixels,
+    part: Range<Pixels>,
+    view: Pixels,
+    room: Pixels,
+) -> Pixels {
+    let room = room.min(part.end - part.start);
+    let shown = (part.end + at).min(view) - (part.start + at).max(px(0.));
+    if shown >= room {
+        at
+    } else {
+        -(part.start + room - view).max(px(0.))
+    }
+}
+
 /// Whether the preview pane fits at the current width, decided before each render. In a narrow
 /// pane it narrows (down to [`preview_min()`]) and then hides so the list keeps its minimum; the
 /// Details columns keep their widths and scroll sideways instead.
@@ -549,6 +567,22 @@ pub(super) fn search_width(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A 900 px list shows 200 px of the part: scrolled only when less of it shows.
+    #[test]
+    fn the_list_scrolls_only_as_far_as_the_rename_box_needs() {
+        let to = |at: f32, start: f32, end: f32| {
+            scroll_to_show(px(at), px(start)..px(end), px(900.), px(200.))
+        };
+        assert_eq!(to(0., 50., 4000.), px(0.), "room from the start");
+        assert_eq!(to(-3000., 50., 4000.), px(-3000.), "in the middle of it");
+        assert_eq!(to(-3900., 50., 4000.), px(0.), "100 px left at the edge");
+        assert_eq!(to(-5000., 50., 4000.), px(0.), "scrolled past it");
+        assert_eq!(to(0., 50., 150.), px(0.), "all of a narrow one shows");
+        assert_eq!(to(-100., 50., 150.), px(0.), "half of a narrow one");
+        // Deep in the tree the name starts past the list's right edge.
+        assert_eq!(to(0., 1000., 4000.), px(-300.));
+    }
 
     #[test]
     fn search_box_width_per_state() {

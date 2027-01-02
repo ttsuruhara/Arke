@@ -369,6 +369,7 @@ impl Explorer {
             filled_over: None,
             _subscriptions: subscriptions,
         });
+        self.reveal_rename_box();
         self.error = None;
         window.focus(&focus, cx);
         cx.notify();
@@ -415,6 +416,7 @@ impl Explorer {
             renaming.problem = problem;
             cx.notify();
         }
+        self.reveal_rename_box();
     }
 
     /// Puts `text` in the open rename box with the caret at byte `caret`, as if it had been typed

@@ -271,6 +271,27 @@ impl Explorer {
         }
     }
 
+    /// Scrolls the columns sideways as far as the rename box of the item at the cursor needs to
+    /// have room to type in (fork). The box takes what shows of the Name column, which a list
+    /// scrolled to its last columns has none of.
+    pub(super) fn reveal_rename_box(&self) {
+        let Some(cols) = self.measured.cols else {
+            return;
+        };
+        let depth = self
+            .cursor
+            .filter(|_| self.tree_active() && !self.search.mode)
+            .map(|ix| self.tree_row(ix).depth);
+        let left = theme::list_inset() + layout::row_pad_l();
+        let name = left + self.name_lead(depth)..left + cols.name;
+        let list = self.header_list();
+        let at = list.offset();
+        let x = layout::scroll_to_show(at.x, name, list.bounds().size.width, layout::name_min());
+        if x != at.x {
+            list.set_offset(gpui::point(x, at.y));
+        }
+    }
+
     /// Whether a finger moving along `axis` scrolls the list: what is in it is longer that way
     /// than the pane, wherever it is scrolled to.
     pub(super) fn finger_scrolls(&self, axis: gpui::Axis) -> bool {

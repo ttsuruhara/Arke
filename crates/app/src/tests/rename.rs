@@ -4,6 +4,8 @@
 
 //! GPUI tests: renaming: the inline box, its checks and click to rename.
 
+use gpui::{Pixels, point, px};
+
 use super::*;
 
 #[gpui::test]
@@ -686,6 +688,79 @@ fn a_name_past_the_limit_is_cut_to_fit_and_long_paths_stay_whole(cx: &mut TestAp
     wait_shell_in(cx, "opened by its whole path", || {
         shell.opened.lock().contains(&doc)
     });
+}
+
+/// With the Name column wider than the pane, the rename box stays in the part of it that shows
+/// (fork): a long name pasted scrolls inside the box, so the caret is never past the pane's edge.
+/// It starts where the name does when the list is scrolled sideways away from it, and typing
+/// brings it back when it was scrolled away from while renaming.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_rename_box_stays_in_view_in_a_wide_name_column(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\w", vec![file("a.txt", 1), file("b.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\w");
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    cx.simulate_resize(gpui::size(px(900.), px(600.)));
+    view.update(cx, |_, cx| {
+        crate::prefs::set_width(crate::prefs::Col::Name, Some(px(4000.)), cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let scroll_x = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.list_scroll_for_test().x);
+    let wheel = |cx: &mut VisualTestContext, dx: Pixels| {
+        let list = view.update(cx, |v, _| v.list_bounds_for_test());
+        cx.simulate_event(gpui::ScrollEvent {
+            position: list.origin + point(px(80.), px(40.)),
+            delta: gpui::ScrollDelta::Pixels(point(dx, px(0.))),
+            ..gpui::ScrollEvent::default()
+        });
+        cx.run_until_parked();
+    };
+    let assert_in_view = |cx: &mut VisualTestContext, when: &str| {
+        cx.run_until_parked();
+        let list = view.update(cx, |v, _| v.list_bounds_for_test());
+        let shown = cx.debug_bounds("rename-box").expect("the name is edited");
+        assert!(
+            shown.left() >= list.left() && shown.right() <= list.right(),
+            "{when}: the box {shown:?} in the list {list:?}"
+        );
+        assert!(shown.size.width >= px(200.), "{when}: room to type");
+        // The text scrolls inside its field, which is in the box.
+        let field = view.update(cx, |v, cx| {
+            let input = v.renaming.as_ref().expect("renaming").input.read(cx);
+            input.bounds_for_test().expect("drawn")
+        });
+        assert!(
+            field.left() >= shown.left() && field.right() <= shown.right(),
+            "{when}: the field {field:?} in the box {shown:?}"
+        );
+    };
+
+    cx.simulate_keystrokes("home f2");
+    assert_in_view(cx, "opened");
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("n".repeat(200)));
+    cx.simulate_keystrokes("ctrl-v");
+    assert_in_view(cx, "a long name pasted");
+    assert_eq!(scroll_x(cx), px(0.), "the list stays where it was");
+
+    // Scrolled partly off the name, the box goes on at the list's left edge.
+    wheel(cx, px(-500.));
+    assert_eq!(scroll_x(cx), px(-500.));
+    assert_in_view(cx, "scrolled sideways");
+    // Scrolled past the whole column: typing brings the box back.
+    wheel(cx, px(-9000.));
+    let end = scroll_x(cx);
+    assert!(end < px(-3000.), "{end:?}");
+    cx.simulate_input("x");
+    assert_in_view(cx, "typed while scrolled away");
+    cx.simulate_keystrokes("escape");
+
+    // F2 with the list scrolled to its end.
+    wheel(cx, px(-9000.));
+    assert_eq!(scroll_x(cx), end);
+    cx.simulate_keystrokes("f2");
+    assert_in_view(cx, "opened while scrolled away");
 }
 
 /// #874: clicking another item while renaming commits the rename and leaves the selection on the
