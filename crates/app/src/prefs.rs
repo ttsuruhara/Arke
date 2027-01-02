@@ -502,7 +502,8 @@ impl Col {
     /// Allowed width range
     pub(crate) fn clamp(self, width: Pixels) -> Pixels {
         let (min, max) = match self {
-            Self::Name => (160., 1600.),
+            // Fork: room for 255 full-width characters at the largest Details text (21 px).
+            Self::Name => (160., 8000.),
             Self::Location => (56., 800.),
             _ => (56., 480.),
         };

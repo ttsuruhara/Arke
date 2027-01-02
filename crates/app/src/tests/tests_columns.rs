@@ -321,6 +321,26 @@ fn a_right_edge_divider_sizes_its_own_column(cx: &mut TestAppContext) {
     );
 }
 
+/// Double-clicks `col`'s divider.
+fn double_click_divider(view: &Entity<Explorer>, cx: &mut VisualTestContext, col: Col) {
+    let (x, y) = divider_x(view, cx, col);
+    cx.simulate_click(point(x, y), Modifiers::none());
+    cx.simulate_event(gpui::MouseDownEvent {
+        button: MouseButton::Left,
+        position: point(x, y),
+        modifiers: Modifiers::none(),
+        click_count: 2,
+        first_mouse: false,
+    });
+    cx.simulate_event(gpui::MouseUpEvent {
+        button: MouseButton::Left,
+        position: point(x, y),
+        modifiers: Modifiers::none(),
+        click_count: 2,
+    });
+    cx.run_until_parked();
+}
+
 /// Double-clicking a divider fits the column to what the rows on screen show in it.
 #[gpui::test]
 fn double_clicking_a_divider_fits_the_column(cx: &mut TestAppContext) {
@@ -332,25 +352,7 @@ fn double_clicking_a_divider_fits_the_column(cx: &mut TestAppContext) {
     cx.simulate_resize(gpui::size(px(1600.), px(800.)));
     app_wide_columns(cx);
     apply_prefs(cx);
-    let double_click = |view: &Entity<Explorer>, cx: &mut VisualTestContext, col: Col| {
-        let (x, y) = divider_x(view, cx, col);
-        cx.simulate_click(point(x, y), Modifiers::none());
-        cx.simulate_event(gpui::MouseDownEvent {
-            button: MouseButton::Left,
-            position: point(x, y),
-            modifiers: Modifiers::none(),
-            click_count: 2,
-            first_mouse: false,
-        });
-        cx.simulate_event(gpui::MouseUpEvent {
-            button: MouseButton::Left,
-            position: point(x, y),
-            modifiers: Modifiers::none(),
-            click_count: 2,
-        });
-        cx.run_until_parked();
-    };
-    double_click(&view, cx, Col::Name);
+    double_click_divider(&view, cx, Col::Name);
     // The test text system draws every character 0.6 em wide: the icon and its gap, the long
     // name at 14 px and a little air.
     let chars = f32::from(u16::try_from(long.len()).unwrap());
@@ -361,13 +363,32 @@ fn double_clicking_a_divider_fits_the_column(cx: &mut TestAppContext) {
     let saved = f32::from(want) as u16;
     assert_eq!(saved_width(cx, Col::Name), Some(saved));
     // Type fits its widest label ("TXT File" or the like), narrower than its default.
-    double_click(&view, cx, Col::Type);
+    double_click_divider(&view, cx, Col::Type);
     let fitted = crate::prefs::width(Col::Type);
     assert!(fitted < crate::theme::col_type(), "{fitted:?}");
     assert_eq!(
         saved_width(cx, Col::Type).map(|w| px(f32::from(w))),
         Some(fitted)
     );
+}
+
+/// The longest name a file can have fits too (fork): the Name column isn't cut short of it.
+#[gpui::test]
+fn the_name_column_fits_the_longest_name(cx: &mut TestAppContext) {
+    let longest = "n".repeat(arke_core::path::NAME_MAX);
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\f", vec![file(&longest, 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\f");
+    wait_until(cx, &view, "load", loaded(r"C:\f"));
+    cx.simulate_resize(gpui::size(px(1600.), px(800.)));
+    app_wide_columns(cx);
+    apply_prefs(cx);
+    double_click_divider(&view, cx, Col::Name);
+    // 0.6 em a character, as above.
+    let text = px(f32::from(u16::try_from(longest.len()).unwrap()) * 14. * 0.6);
+    let name = columns(&view, cx)[0].2;
+    assert!(name > text, "{name:?} for a name {text:?} wide");
+    assert_eq!(saved_width(cx, Col::Name), Some(f32::from(name) as u16));
 }
 
 /// Ctrl+numpad plus (the `FitColumns` action, also the header menu's "Size all columns to fit")
